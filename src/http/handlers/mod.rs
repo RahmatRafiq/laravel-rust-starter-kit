@@ -1,6 +1,10 @@
 pub mod auth;
+pub mod categories;
 pub mod dashboard;
 pub mod permissions;
+pub mod posts;
+pub mod purged_posts;
+pub mod restored_posts;
 pub mod roles;
 pub mod settings;
 pub mod user_roles;
