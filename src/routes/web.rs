@@ -4,7 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions};
 use crate::http::handlers::{
-    categories, dashboard, permissions, posts, purged_posts, restored_posts, roles, settings, user_roles, welcome,
+    categories, dashboard, permissions, posts, purged_posts, restored_posts, roles, settings, user_roles, users,
+    welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -55,6 +56,12 @@ pub fn routes(route: &mut Router) {
         route.delete("/roles/{role}", roles::destroy);
         route.post("/permissions", permissions::store);
 
+        route.get("/users", users::index);
+        route.get("/users/create", users::create);
+        route.post("/users", users::store);
+        route.get("/users/{user}/edit", users::edit);
+        route.patch("/users/{user}", users::update);
+        route.delete("/users/{user}", users::destroy);
         route.get("/users/roles", user_roles::index);
         route.put("/users/{user}/roles", user_roles::update);
 

@@ -6,6 +6,7 @@ This starter kit builds on the official Laravel for Rust skeleton with an Inerti
 
 - **Authentication** — registration, login (rate limited), logout, and password reset (rate limited).
 - **Settings** — profile, password, account deletion, and light/dark appearance.
+- **Users** — create, edit, and delete accounts. New users receive a link to set their own password, so administrators never know it.
 - **Roles & permissions** — role management, per-user role assignment, and policy-based checks. Non-admins can only grant permissions they already hold, and the last administrator can never be removed.
 - **Posts demo** — CRUD for posts (soft delete, restore, permanent delete) and categories, grouped under one section with its own sub-navigation.
 - **UI** — shadcn/ui components, toast notifications, confirm dialogs, and a reusable `DataTable` with server-side pagination, search, and sorting.
@@ -42,6 +43,7 @@ The seeder defines the following permissions. Users with the `admin` role pass e
 | --- | --- |
 | `roles.view` | Viewing roles and permissions |
 | `roles.manage` | Creating, updating, and deleting roles |
+| `users.manage` | Creating, updating, and deleting users (never administrators, never yourself) |
 | `users.manage_roles` | Assigning roles to users |
 | `posts.manage` | Editing, trashing, and restoring any post |
 | `posts.force_delete` | Permanently deleting trashed posts |

@@ -30,6 +30,11 @@ export default function SectionLayout({
     children,
 }: SectionLayoutProps) {
     const currentUrl = usePage().url;
+    // The longest matching href wins, so `/users/roles` doesn't also light up `/users`.
+    const activeHref = nav
+        .map((item) => item.href)
+        .filter((href) => currentUrl.startsWith(href))
+        .sort((a, b) => b.length - a.length)[0];
 
     return (
         <AppLayout title={title}>
@@ -46,7 +51,7 @@ export default function SectionLayout({
                         <nav className="flex flex-row gap-1 lg:flex-col">
                             {nav.map((item) => {
                                 const Icon = item.icon;
-                                const active = currentUrl.startsWith(item.href);
+                                const active = item.href === activeHref;
 
                                 return (
                                     <Link

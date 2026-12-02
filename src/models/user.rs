@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use laravel::auth::{Authenticatable, RememberToken, policy};
+use laravel::auth::{Access, Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, Relation, create, factory, model};
@@ -98,10 +98,72 @@ impl From<&User> for Address {
     }
 }
 
+/// A user's account-management permissions, loaded once so listing many users
+/// doesn't re-query roles for every row.
+pub struct UserAccess {
+    user_id: i64,
+    admin: bool,
+    manages: bool,
+}
+
+impl UserAccess {
+    pub async fn for_user(user: &User) -> laravel::Result<Self> {
+        let admin = user.is_admin().await?;
+
+        Ok(Self {
+            user_id: user.id,
+            admin,
+            manages: admin || user.has_permission("users.manage").await?,
+        })
+    }
+
+    pub fn manages(&self) -> bool {
+        self.manages
+    }
+
+    pub fn update(&self, target_is_admin: bool) -> Access {
+        if !self.manages {
+            Access::deny("You are not authorized to manage users.")
+        } else if target_is_admin && !self.admin {
+            Access::deny("Only administrators may modify administrators.")
+        } else {
+            Access::allow()
+        }
+    }
+
+    /// Barring self-deletion also protects the last administrator: only an
+    /// admin may delete an admin, so the last one could only delete themselves.
+    pub fn delete(&self, target: &User, target_is_admin: bool) -> Access {
+        if target.id == self.user_id {
+            Access::deny("Delete your own account from your profile settings.")
+        } else {
+            self.update(target_is_admin)
+        }
+    }
+}
+
 pub struct UserPolicy;
 
 #[policy]
 impl UserPolicy {
+    pub async fn view_any(user: &User) -> laravel::Result<bool> {
+        Ok(UserAccess::for_user(user).await?.manages())
+    }
+
+    pub async fn create(user: &User) -> laravel::Result<bool> {
+        Ok(UserAccess::for_user(user).await?.manages())
+    }
+
+    pub async fn update(user: &User, target: &User) -> laravel::Result<Access> {
+        Ok(UserAccess::for_user(user).await?.update(target.is_admin().await?))
+    }
+
+    pub async fn delete(user: &User, target: &User) -> laravel::Result<Access> {
+        Ok(UserAccess::for_user(user)
+            .await?
+            .delete(target, target.is_admin().await?))
+    }
+
     pub async fn manage_roles(user: &User) -> laravel::Result<bool> {
         Ok(user.is_admin().await? || user.has_permission("users.manage_roles").await?)
     }

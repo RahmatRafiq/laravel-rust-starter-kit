@@ -8,6 +8,7 @@ pub async fn database() -> laravel::Result<()> {
     let permissions = [
         ("roles.view", "View roles and permissions"),
         ("roles.manage", "Create, update, and delete roles"),
+        ("users.manage", "Create, update, and delete users"),
         ("users.manage_roles", "Assign roles to users"),
         ("posts.manage", "Edit, soft-delete, and restore any post"),
         ("posts.force_delete", "Permanently delete trashed posts"),

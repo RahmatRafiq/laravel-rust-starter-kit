@@ -13,6 +13,7 @@ export interface AuthPermissions {
         manage: boolean;
     };
     users: {
+        manage: boolean;
         manage_roles: boolean;
     };
     list: string[];
@@ -45,3 +46,4 @@ export interface TableQuery {
 
 export type * from './posts';
 export type * from './roles';
+export type * from './users';

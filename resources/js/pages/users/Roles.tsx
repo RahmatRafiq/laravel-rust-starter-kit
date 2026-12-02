@@ -8,8 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
-import { Separator } from '@/components/ui/separator';
-import AppLayout from '@/layouts/AppLayout';
+import UsersLayout from '@/layouts/UsersLayout';
 import { inlineCreate } from '@/lib/inline-create';
 import type { Paginator, RoleOption, TableQuery, UserWithRoles } from '@/types';
 
@@ -201,17 +200,8 @@ export default function UserRoles({ users, roles, table }: Props) {
     );
 
     return (
-        <AppLayout title="User Roles">
+        <UsersLayout title="User Roles">
             <div className="flex flex-col gap-6">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">User Roles</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Search users, sort columns, and assign one or more roles inline.
-                    </p>
-                </div>
-
-                <Separator />
-
                 <DataTable
                     paginator={users}
                     query={table}
@@ -239,6 +229,6 @@ export default function UserRoles({ users, roles, table }: Props) {
                     )}
                 />
             </div>
-        </AppLayout>
+        </UsersLayout>
     );
 }

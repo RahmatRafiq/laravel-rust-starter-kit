@@ -26,7 +26,8 @@ impl inertia::Middleware for HandleInertiaRequests {
         };
         let can_view_roles = request.can(RolePolicy::view_any, ()).await?;
         let can_manage_roles = request.can(RolePolicy::create, ()).await?;
-        let can_manage_users = request.can(UserPolicy::manage_roles, ()).await?;
+        let can_manage_users = request.can(UserPolicy::view_any, ()).await?;
+        let can_manage_user_roles = request.can(UserPolicy::manage_roles, ()).await?;
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
@@ -39,7 +40,8 @@ impl inertia::Middleware for HandleInertiaRequests {
                         "manage": can_manage_roles,
                     },
                     "users": {
-                        "manage_roles": can_manage_users,
+                        "manage": can_manage_users,
+                        "manage_roles": can_manage_user_roles,
                     },
                     "list": permissions,
                 },

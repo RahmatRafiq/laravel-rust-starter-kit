@@ -8,4 +8,5 @@ pub mod restored_posts;
 pub mod roles;
 pub mod settings;
 pub mod user_roles;
+pub mod users;
 pub mod welcome;
