@@ -385,20 +385,28 @@ export function DataTable<TData extends RowData>({
                 </p>
 
                 <div className="flex flex-wrap items-center gap-4">
-                    <label className="flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                         <span>Rows</span>
-                        <select
-                            value={currentPageSize}
-                            onChange={(event) => table.setPageSize(Number(event.target.value))}
-                            className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-                        >
-                            {pageSizeOptions.map((size) => (
-                                <option key={size} value={size}>
-                                    {size}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="outline" size="sm" aria-label="Rows per page">
+                                    {currentPageSize}
+                                    <ChevronDown />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-20">
+                                {pageSizeOptions.map((size) => (
+                                    <DropdownMenuCheckboxItem
+                                        key={size}
+                                        checked={size === currentPageSize}
+                                        onCheckedChange={() => table.setPageSize(size)}
+                                    >
+                                        {size}
+                                    </DropdownMenuCheckboxItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    </div>
 
                     <span>
                         Page {currentPage} of {pageCount}
