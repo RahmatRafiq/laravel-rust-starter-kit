@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
-import AppLayout from '@/layouts/AppLayout';
+import PostsLayout from '@/layouts/PostsLayout';
 import { cn } from '@/lib/utils';
 import type { Paginator, PostCounts, PostRow, PostView, TableQuery } from '@/types';
 
@@ -168,18 +168,8 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
     ];
 
     return (
-        <AppLayout title="Posts">
+        <PostsLayout title="Posts">
             <div className="flex flex-col gap-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Posts</h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Demo CRUD showcasing soft deletes, restore, hard delete, inline Combobox categories, and
-                            DataTable controls.
-                        </p>
-                    </div>
-                </div>
-
                 <div className="flex flex-wrap items-center gap-2 border-b pb-3">
                     {tabs.map((tab) => {
                         const active = filters.view === tab.key;
@@ -286,6 +276,6 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                     onConfirm={confirmForceDelete}
                 />
             </div>
-        </AppLayout>
+        </PostsLayout>
     );
 }

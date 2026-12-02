@@ -19,8 +19,27 @@ pub struct CategoryPolicy;
 
 #[policy]
 impl CategoryPolicy {
+    pub fn view_any(_user: &User) -> bool {
+        true
+    }
+
     pub fn create(_user: &User) -> bool {
         true
+    }
+
+    pub async fn update(user: &User) -> laravel::Result<bool> {
+        Self::can_manage(user).await
+    }
+
+    pub async fn delete(user: &User) -> laravel::Result<bool> {
+        Self::can_manage(user).await
+    }
+}
+
+impl CategoryPolicy {
+    // Categories are shared by every post, so only post managers may change them.
+    async fn can_manage(user: &User) -> laravel::Result<bool> {
+        Ok(user.is_admin().await? || user.has_permission("posts.manage").await?)
     }
 }
 

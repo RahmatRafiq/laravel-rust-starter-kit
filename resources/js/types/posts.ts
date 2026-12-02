@@ -5,6 +5,13 @@ export interface CategoryItem {
     name: string;
 }
 
+export interface CategoryRow {
+    id: number;
+    name: string;
+    posts_count: number;
+    created_at: string;
+}
+
 export interface PostAuthor {
     id: number;
     name: string;

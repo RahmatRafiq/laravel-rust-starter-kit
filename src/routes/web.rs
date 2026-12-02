@@ -39,7 +39,13 @@ pub fn routes(route: &mut Router) {
         route.delete("/posts/{post}", posts::destroy);
         route.post("/posts/{post}/restore", restored_posts::store);
         route.delete("/posts/{post}/force", purged_posts::destroy);
+
+        route.get("/categories", categories::index);
+        route.get("/categories/create", categories::create);
         route.post("/categories", categories::store);
+        route.get("/categories/{category}/edit", categories::edit);
+        route.patch("/categories/{category}", categories::update);
+        route.delete("/categories/{category}", categories::destroy);
 
         route.get("/roles", roles::index);
         route.get("/roles/create", roles::create);

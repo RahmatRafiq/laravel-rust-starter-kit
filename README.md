@@ -7,7 +7,7 @@ This starter kit builds on the official Laravel for Rust skeleton with an Inerti
 - **Authentication** — registration, login (rate limited), logout, and password reset (rate limited).
 - **Settings** — profile, password, account deletion, and light/dark appearance.
 - **Roles & permissions** — role management, per-user role assignment, and policy-based checks. Non-admins can only grant permissions they already hold, and the last administrator can never be removed.
-- **Posts demo** — a CRUD example with categories, soft delete, restore, and permanent delete.
+- **Posts demo** — CRUD for posts (soft delete, restore, permanent delete) and categories, grouped under one section with its own sub-navigation.
 - **UI** — shadcn/ui components, toast notifications, confirm dialogs, and a reusable `DataTable` with server-side pagination, search, and sorting.
 
 ### Getting Started

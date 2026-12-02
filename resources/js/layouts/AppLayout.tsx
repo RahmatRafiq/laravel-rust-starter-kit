@@ -39,7 +39,7 @@ interface AppLayoutProps {
 interface NavItem {
     label: string;
     href: string;
-    matchPrefix?: string;
+    matchPrefixes?: string[];
     icon: LucideIcon;
 }
 
@@ -57,14 +57,14 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
     const user = auth.user;
     const primaryNav: NavItem[] = [
         { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-        { label: 'Posts Demo', href: '/posts', matchPrefix: '/posts', icon: FileText },
+        { label: 'Posts Demo', href: '/posts', matchPrefixes: ['/posts', '/categories'], icon: FileText },
         ...(auth.permissions?.roles.view
-            ? [{ label: 'Roles & Permissions', href: '/roles', matchPrefix: '/roles', icon: ShieldCheck }]
+            ? [{ label: 'Roles & Permissions', href: '/roles', matchPrefixes: ['/roles'], icon: ShieldCheck }]
             : []),
         ...(auth.permissions?.users.manage_roles
-            ? [{ label: 'User Roles', href: '/users/roles', matchPrefix: '/users/roles', icon: Users }]
+            ? [{ label: 'User Roles', href: '/users/roles', matchPrefixes: ['/users/roles'], icon: Users }]
             : []),
-        { label: 'Settings', href: '/settings/profile', matchPrefix: '/settings', icon: Settings },
+        { label: 'Settings', href: '/settings/profile', matchPrefixes: ['/settings'], icon: Settings },
     ];
 
     const initials = user?.name
@@ -74,9 +74,9 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
         .slice(0, 2)
         .toUpperCase();
 
-    function isActive(href: string, matchPrefix?: string) {
-        if (matchPrefix) {
-            return currentUrl.startsWith(matchPrefix);
+    function isActive(href: string, matchPrefixes?: string[]) {
+        if (matchPrefixes) {
+            return matchPrefixes.some((prefix) => currentUrl.startsWith(prefix));
         }
         return currentUrl === href || currentUrl.startsWith(`${href}?`);
     }
@@ -119,7 +119,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                     <nav className="flex flex-col gap-1 px-2.5 py-2">
                         {primaryNav.map((item) => {
                             const Icon = item.icon;
-                            const active = isActive(item.href, item.matchPrefix);
+                            const active = isActive(item.href, item.matchPrefixes);
 
                             return (
                                 <Link
@@ -242,7 +242,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                         <nav className="flex flex-col gap-1">
                             {primaryNav.map((item) => {
                                 const Icon = item.icon;
-                                const active = isActive(item.href, item.matchPrefix);
+                                const active = isActive(item.href, item.matchPrefixes);
 
                                 return (
                                     <Link

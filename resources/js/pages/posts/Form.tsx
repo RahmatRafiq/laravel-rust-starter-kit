@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import AppLayout from '@/layouts/AppLayout';
+import PostsLayout from '@/layouts/PostsLayout';
 import { inlineCreate } from '@/lib/inline-create';
 import type { CategoryItem, PostFormData } from '@/types';
 
@@ -43,7 +43,7 @@ export default function PostForm({ post, categories }: Props) {
 
     function createCategoryInline(name: string) {
         pendingCategoryName.current = name;
-        return inlineCreate('/categories', { name }, () => {
+        return inlineCreate('/categories', { name, inline: true }, () => {
             pendingCategoryName.current = null;
         });
     }
@@ -71,11 +71,11 @@ export default function PostForm({ post, categories }: Props) {
     const pageTitle = isEditing ? `Edit post: ${post.title}` : 'Create post';
 
     return (
-        <AppLayout title={isEditing ? 'Edit post' : 'Create post'}>
+        <PostsLayout title={isEditing ? 'Edit post' : 'Create post'}>
             <div className="flex flex-col gap-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">{pageTitle}</h1>
+                        <h2 className="text-lg font-semibold tracking-tight">{pageTitle}</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
                             Pick an existing category or create one inline with the Combobox.
                         </p>
@@ -163,6 +163,6 @@ export default function PostForm({ post, categories }: Props) {
                     </CardContent>
                 </Card>
             </div>
-        </AppLayout>
+        </PostsLayout>
     );
 }
