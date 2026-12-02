@@ -69,5 +69,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 pub async fn update(target: User, Valid(form): Valid<UpdateUserRoles>) -> laravel::Result<Redirect> {
     target.roles().sync(&form.role_ids).await?;
 
-    Ok(Redirect::back().with("status", "User roles updated."))
+    inertia::flash("toast", "User roles updated.")?;
+
+    Ok(Redirect::back())
 }

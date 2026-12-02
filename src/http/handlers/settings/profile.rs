@@ -45,7 +45,9 @@ pub async fn update(
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Profile updated."))
+    inertia::flash("toast", "Profile updated.")?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn destroy(

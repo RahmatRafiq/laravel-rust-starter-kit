@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::inertia;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -13,5 +14,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, mut post: Post) -> 
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Post restored."))
+    inertia::flash("toast", "Post restored.")?;
+
+    Ok(Redirect::back())
 }

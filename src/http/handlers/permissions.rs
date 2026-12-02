@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 
@@ -19,5 +20,7 @@ pub async fn store(Valid(form): Valid<StorePermission>) -> laravel::Result<Redir
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Permission created."))
+    inertia::flash("toast", "Permission created.")?;
+
+    Ok(Redirect::back())
 }

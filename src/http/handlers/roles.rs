@@ -82,7 +82,9 @@ pub async fn store(Valid(form): Valid<StoreRole>) -> laravel::Result<Redirect> {
         role.permissions().sync(&form.permission_ids).await?;
     }
 
-    Ok(Redirect::back().with("status", "Role created."))
+    inertia::flash("toast", "Role created.")?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn update(mut role: Role, Valid(form): Valid<UpdateRole>) -> laravel::Result<Redirect> {
@@ -98,7 +100,9 @@ pub async fn update(mut role: Role, Valid(form): Valid<UpdateRole>) -> laravel::
 
     role.permissions().sync(&form.permission_ids).await?;
 
-    Ok(Redirect::back().with("status", "Role updated."))
+    inertia::flash("toast", "Role updated.")?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, role: Role) -> laravel::Result<Redirect> {
@@ -106,5 +110,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, role: Role) -> la
 
     role.delete().await?;
 
-    Ok(Redirect::back().with("status", "Role deleted."))
+    inertia::flash("toast", "Role deleted.")?;
+
+    Ok(Redirect::back())
 }
