@@ -5,10 +5,13 @@ import {
     Code2,
     LayoutDashboard,
     LogOut,
+    type LucideIcon,
     Menu,
     PanelLeftClose,
     PanelLeftOpen,
     Settings,
+    ShieldCheck,
+    Users,
     X,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -30,10 +33,12 @@ interface AppLayoutProps {
     children: ReactNode;
 }
 
-const primaryNav = [
-    { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { label: 'Settings', href: '/settings/profile', matchPrefix: '/settings', icon: Settings },
-];
+interface NavItem {
+    label: string;
+    href: string;
+    matchPrefix?: string;
+    icon: LucideIcon;
+}
 
 const externalNav = [
     { label: 'Repository', href: 'https://github.com/RahmatRafiq/rust-laravel-kit', icon: Code2 },
@@ -47,6 +52,17 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
     const [mobileOpen, setMobileOpen] = useState(false);
 
     const user = auth.user;
+    const primaryNav: NavItem[] = [
+        { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+        ...(auth.permissions?.roles.view
+            ? [{ label: 'Roles & Permissions', href: '/roles', matchPrefix: '/roles', icon: ShieldCheck }]
+            : []),
+        ...(auth.permissions?.users.manage_roles
+            ? [{ label: 'User Roles', href: '/users/roles', matchPrefix: '/users/roles', icon: Users }]
+            : []),
+        { label: 'Settings', href: '/settings/profile', matchPrefix: '/settings', icon: Settings },
+    ];
+
     const initials = user?.name
         .split(' ')
         .map((part) => part[0])
