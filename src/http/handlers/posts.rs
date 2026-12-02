@@ -28,7 +28,6 @@ pub struct PostFilters {
 struct PostAuthor {
     id: i64,
     name: String,
-    email: String,
 }
 
 #[derive(Serialize)]
@@ -112,14 +111,29 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     user.authorize(PostPolicy::view_any, ()).await?;
 
-    let active_count = Post::query().filter(Post::deleted_at.is_null()).count().await?;
-    let trashed_count = Post::query().filter(Post::deleted_at.is_not_null()).count().await?;
+    let access = PostAccess::for_user(&user).await?;
+    // Drafts and trash stay private to their author unless the viewer manages posts.
+    let visible = || {
+        (!access.manages()).then(|| Post::user_id.eq(user.id) | (Post::published.eq(true) & Post::deleted_at.is_null()))
+    };
+
+    let active_count = Post::query()
+        .filter(visible())
+        .filter(Post::deleted_at.is_null())
+        .count()
+        .await?;
+    let trashed_count = Post::query()
+        .filter(visible())
+        .filter(Post::deleted_at.is_not_null())
+        .count()
+        .await?;
 
     let mut query = match filters.view {
         PostView::Active => Post::query().filter(Post::deleted_at.is_null()),
         PostView::Trashed => Post::query().filter(Post::deleted_at.is_not_null()),
         PostView::All => Post::query(),
-    };
+    }
+    .filter(visible());
 
     if let Some(term) = table.search.as_deref() {
         query = query.filter(
@@ -134,7 +148,6 @@ pub async fn index(
         query = query.order_by(order);
     }
 
-    let access = PostAccess::for_user(&user).await?;
     let posts = query
         .with((Post::user, Post::category))
         .order_by(Post::id.desc())
@@ -158,7 +171,6 @@ pub async fn index(
             author: PostAuthor {
                 id: post.user.id,
                 name: post.user.name.clone(),
-                email: post.user.email.clone(),
             },
             category: post.category.as_ref().map(|category| PostCategory {
                 id: category.id,

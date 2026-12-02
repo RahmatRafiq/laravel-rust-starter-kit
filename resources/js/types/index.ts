@@ -26,7 +26,6 @@ export interface SharedData {
         roles: string[];
         permissions: AuthPermissions;
     };
-    status: string | null;
     [key: string]: unknown;
 }
 

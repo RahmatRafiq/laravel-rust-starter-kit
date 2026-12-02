@@ -48,6 +48,10 @@ impl PostAccess {
         })
     }
 
+    pub fn manages(&self) -> bool {
+        self.manages
+    }
+
     fn owns_or_manages(&self, post: &Post) -> bool {
         self.user_id == post.user_id || self.manages
     }

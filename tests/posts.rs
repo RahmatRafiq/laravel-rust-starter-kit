@@ -272,3 +272,40 @@ async fn only_admins_can_force_delete_trashed_posts(app: Application) -> laravel
 
     Ok(())
 }
+
+#[laravel::test]
+async fn drafts_and_trash_are_only_visible_to_their_author_or_post_managers(app: Application) -> laravel::Result<()> {
+    let author = User::factory().create().await?;
+    let reader = User::factory().create().await?;
+    let admin = User::factory().admin().create().await?;
+
+    let published = create!(Post::factory() { user: &author, title: "Published" }).await?;
+    create!(Post::factory().draft() { user: &author, title: "Draft" }).await?;
+    create!(Post::factory().trashed() { user: &author, title: "Trashed" }).await?;
+
+    app.get("/posts?view=all")
+        .acting_as(&reader)
+        .await
+        .assert_inertia()
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", published.id)
+        .equals("counts.active", 1)
+        .equals("counts.trashed", 0)
+        .missing("posts.data.0.author.email");
+
+    app.get("/posts?view=all")
+        .acting_as(&author)
+        .await
+        .assert_inertia()
+        .has_count("posts.data", 3)
+        .equals("counts.active", 2)
+        .equals("counts.trashed", 1);
+
+    app.get("/posts?view=all")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("posts.data", 3);
+
+    Ok(())
+}

@@ -2,32 +2,33 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Role, RolePolicy, User, UserPolicy};
+use crate::models::{Role, User};
 
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
-        let roles = match &user {
-            Some(user) => Role::query()
-                .has_where(Role::users, User::id.eq(user.id))
-                .order_by(Role::name.asc())
-                .get()
-                .await?
-                .into_iter()
-                .map(|role| role.name)
-                .collect(),
-            None => Vec::new(),
+        let (roles, permissions) = match &user {
+            Some(user) => (
+                Role::query()
+                    .has_where(Role::users, User::id.eq(user.id))
+                    .order_by(Role::name.asc())
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|role| role.name)
+                    .collect::<Vec<_>>(),
+                user.permission_names().await?,
+            ),
+            None => (Vec::new(), Vec::new()),
         };
-        let permissions = match &user {
-            Some(user) => user.permission_names().await?,
-            None => Vec::new(),
-        };
-        let can_view_roles = request.can(RolePolicy::view_any, ()).await?;
-        let can_manage_roles = request.can(RolePolicy::create, ()).await?;
-        let can_manage_users = request.can(UserPolicy::view_any, ()).await?;
-        let can_manage_user_roles = request.can(UserPolicy::manage_roles, ()).await?;
+
+        // Navigation flags are derived from the permissions loaded above instead
+        // of running each policy, which would re-query roles on every request.
+        // They mirror RolePolicy and UserPolicy; the policies still guard every route.
+        let admin = roles.iter().any(|role| role == Role::ADMIN);
+        let has = |name: &str| admin || permissions.iter().any(|permission| permission == name);
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
@@ -36,17 +37,16 @@ impl inertia::Middleware for HandleInertiaRequests {
                 "roles": roles,
                 "permissions": {
                     "roles": {
-                        "view": can_view_roles,
-                        "manage": can_manage_roles,
+                        "view": has("roles.view") || has("roles.manage"),
+                        "manage": has("roles.manage"),
                     },
                     "users": {
-                        "manage": can_manage_users,
-                        "manage_roles": can_manage_user_roles,
+                        "manage": has("users.manage"),
+                        "manage_roles": has("users.manage_roles"),
                     },
                     "list": permissions,
                 },
             }),
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }
 

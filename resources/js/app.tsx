@@ -1,6 +1,5 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
-import { toast } from 'sonner';
 
 import { Toaster } from './components/ui/sonner';
 import { initializeTheme } from './hooks/use-appearance';
@@ -11,12 +10,6 @@ initializeTheme();
 if (typeof window !== 'undefined') {
     router.on('flash', (event) => {
         showFlashToast(event.detail.flash);
-    });
-
-    router.on('navigate', (event) => {
-        if (!event.detail.page.flash?.toast && typeof event.detail.page.props.status === 'string') {
-            toast.success(event.detail.page.props.status);
-        }
     });
 }
 

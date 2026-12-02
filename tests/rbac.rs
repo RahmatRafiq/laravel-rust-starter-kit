@@ -219,6 +219,7 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
         .assert_ok()
         .assert_inertia()
         .component("users/Roles")
+        .equals("auth.permissions.users.manage_roles", true)
         .has_count("users.data", 2)
         .equals("users.total", 2);
 

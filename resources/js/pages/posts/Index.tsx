@@ -1,13 +1,13 @@
 import { Link, router } from '@inertiajs/react';
-import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { DetailGrid } from '@/components/DetailGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import PostsLayout from '@/layouts/PostsLayout';
 import { cn } from '@/lib/utils';
 import type { Paginator, PostCounts, PostRow, PostView, TableQuery } from '@/types';
@@ -21,7 +21,22 @@ interface Props {
     counts: PostCounts;
 }
 
+function PostStatusBadge({ post }: { post: PostRow }) {
+    if (post.deleted_at) {
+        return <Badge variant="destructive">Trashed</Badge>;
+    }
+    return post.published ? <Badge variant="default">Published</Badge> : <Badge variant="secondary">Draft</Badge>;
+}
+
 export default function PostsIndex({ posts, filters, table, counts }: Props) {
+    // Kept separate from `previewOpen` so the sheet still has content while it animates closed.
+    const [previewingPost, setPreviewingPost] = useState<PostRow | null>(null);
+    const [previewOpen, setPreviewOpen] = useState(false);
+
+    const openPreview = useCallback((post: PostRow) => {
+        setPreviewingPost(post);
+        setPreviewOpen(true);
+    }, []);
     const [deletingPost, setDeletingPost] = useState<PostRow | null>(null);
     const [deleting, setDeleting] = useState(false);
 
@@ -82,16 +97,7 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                 id: 'published',
                 accessorFn: (row) => (row.deleted_at ? 'Trashed' : row.published ? 'Published' : 'Draft'),
                 header: 'Status',
-                cell: ({ row }) => {
-                    if (row.original.deleted_at) {
-                        return <Badge variant="destructive">Trashed</Badge>;
-                    }
-                    return row.original.published ? (
-                        <Badge variant="default">Published</Badge>
-                    ) : (
-                        <Badge variant="secondary">Draft</Badge>
-                    );
-                },
+                cell: ({ row }) => <PostStatusBadge post={row.original} />,
             },
             {
                 id: 'actions',
@@ -103,6 +109,10 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
 
                     return (
                         <div className="flex items-center justify-end gap-1">
+                            <Button type="button" variant="ghost" size="sm" onClick={() => openPreview(post)}>
+                                <Eye />
+                                Preview
+                            </Button>
                             {!post.deleted_at ? (
                                 <>
                                     {post.can.update && (
@@ -158,7 +168,7 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                 },
             },
         ],
-        [moveToTrash, restorePost],
+        [moveToTrash, openPreview, restorePost],
     );
 
     const tabs: { key: PostView; label: string; count: number }[] = [
@@ -217,37 +227,6 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                               ? 'No active posts found.'
                               : 'No posts found.'
                     }
-                    renderSubComponent={(post) => (
-                        <div className="flex flex-col gap-3 text-sm">
-                            <p className="leading-relaxed text-foreground">{post.body}</p>
-                            <DetailGrid
-                                columns={4}
-                                items={[
-                                    {
-                                        key: 'author',
-                                        title: 'Author',
-                                        subtitle: `${post.author.name} (${post.author.email})`,
-                                    },
-                                    {
-                                        key: 'category',
-                                        title: 'Category',
-                                        subtitle: post.category?.name ?? 'Uncategorized',
-                                    },
-                                    {
-                                        key: 'created',
-                                        title: 'Created',
-                                        subtitle: post.created_at,
-                                    },
-                                    {
-                                        key: 'updated',
-                                        title: post.deleted_at ? 'Deleted at' : 'Updated',
-                                        subtitle: post.deleted_at ?? post.updated_at,
-                                        subtitleClassName: post.deleted_at ? 'text-destructive' : undefined,
-                                    },
-                                ]}
-                            />
-                        </div>
-                    )}
                     toolbar={
                         <Button asChild size="sm">
                             <Link href="/posts/create" prefetch>
@@ -257,6 +236,55 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                         </Button>
                     }
                 />
+
+                <Sheet open={previewOpen} onOpenChange={setPreviewOpen}>
+                    {previewingPost && (
+                        <SheetContent className="sm:max-w-lg">
+                            <SheetHeader>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <PostStatusBadge post={previewingPost} />
+                                    {previewingPost.category && (
+                                        <Badge variant="outline">{previewingPost.category.name}</Badge>
+                                    )}
+                                </div>
+                                <SheetTitle className="pr-8 text-lg">{previewingPost.title}</SheetTitle>
+                                <SheetDescription>
+                                    By {previewingPost.author.name} · {previewingPost.created_at}
+                                </SheetDescription>
+                            </SheetHeader>
+
+                            <div className="flex-1 overflow-y-auto px-4">
+                                <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+                                    {previewingPost.body}
+                                </p>
+                            </div>
+
+                            <dl className="grid grid-cols-2 gap-4 px-4 text-sm">
+                                <div>
+                                    <dt className="text-muted-foreground">Updated</dt>
+                                    <dd className="text-foreground">{previewingPost.updated_at}</dd>
+                                </div>
+                                {previewingPost.deleted_at && (
+                                    <div>
+                                        <dt className="text-muted-foreground">Deleted at</dt>
+                                        <dd className="text-destructive">{previewingPost.deleted_at}</dd>
+                                    </div>
+                                )}
+                            </dl>
+
+                            {previewingPost.can.update && (
+                                <SheetFooter className="border-t">
+                                    <Button asChild size="sm">
+                                        <Link href={`/posts/${previewingPost.id}/edit`} prefetch>
+                                            <Pencil />
+                                            Edit post
+                                        </Link>
+                                    </Button>
+                                </SheetFooter>
+                            )}
+                        </SheetContent>
+                    )}
+                </Sheet>
 
                 <ConfirmDialog
                     open={deletingPost !== null}

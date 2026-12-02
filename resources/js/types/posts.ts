@@ -15,7 +15,6 @@ export interface CategoryRow {
 export interface PostAuthor {
     id: number;
     name: string;
-    email: string;
 }
 
 export interface PostAbilities {
