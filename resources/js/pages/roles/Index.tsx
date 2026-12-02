@@ -3,7 +3,6 @@ import { Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
 import { type FormEvent, useCallback, useMemo, useState } from 'react';
 
 import { InputError } from '@/components/InputError';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -34,7 +33,7 @@ interface Props {
 }
 
 export default function RolesIndex({ roles, permissions }: Props) {
-    const { auth, status } = usePage().props;
+    const { auth } = usePage().props;
     const canManage = auth.permissions?.roles.manage ?? false;
 
     const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
@@ -221,12 +220,6 @@ export default function RolesIndex({ roles, permissions }: Props) {
                         Manage application roles and assign fine-grained permissions.
                     </p>
                 </div>
-
-                {status && (
-                    <Alert variant="success">
-                        <AlertDescription>{status}</AlertDescription>
-                    </Alert>
-                )}
 
                 <Separator />
 

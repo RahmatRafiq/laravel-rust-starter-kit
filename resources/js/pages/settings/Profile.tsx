@@ -2,7 +2,6 @@ import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { InputError } from '@/components/InputError';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -10,19 +9,13 @@ import { Label } from '@/components/ui/label';
 import SettingsLayout from '@/layouts/SettingsLayout';
 
 export default function Profile() {
-    const { auth, status } = usePage().props;
+    const { auth } = usePage().props;
     const user = auth.user;
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
     return (
         <SettingsLayout title="Profile settings">
             <div className="flex flex-col gap-6">
-                {status && (
-                    <Alert variant="success">
-                        <AlertDescription>{status}</AlertDescription>
-                    </Alert>
-                )}
-
                 <Card>
                     <CardHeader>
                         <CardTitle>Profile information</CardTitle>
