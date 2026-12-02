@@ -157,7 +157,10 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, role: Role) -> la
 
     role.delete().await?;
 
-    inertia::flash("toast", "Role deleted.")?;
+    inertia::flash(
+        "toast",
+        serde_json::json!({ "type": "deleted", "message": "Role deleted." }),
+    )?;
 
     Ok(Redirect::back())
 }

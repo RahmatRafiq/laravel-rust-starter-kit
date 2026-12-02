@@ -164,10 +164,17 @@ async fn admins_can_create_permissions_and_manage_roles(app: Application) -> lar
     assert_eq!(reviewer.name, "reviewer");
     assert_eq!(reviewer.permissions().count().await?, 1);
 
-    app.delete(format!("/roles/{}", reviewer.id))
+    let deleted_role = app.delete(format!("/roles/{}", reviewer.id)).acting_as(&admin).await;
+    deleted_role.assert_redirect();
+
+    app.get("/roles")
         .acting_as(&admin)
+        .with_cookies_from(&deleted_role)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast.type", "deleted")
+        .flash("toast.message", "Role deleted.");
 
     app.assert_model_missing(&reviewer).await;
 

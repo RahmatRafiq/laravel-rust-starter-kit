@@ -1,6 +1,8 @@
+import { Trash2 } from 'lucide-react';
+import { createElement } from 'react';
 import { toast } from 'sonner';
 
-type ToastVariant = 'success' | 'error' | 'info' | 'warning';
+type ToastVariant = 'success' | 'info' | 'warning' | 'deleted' | 'error';
 
 interface FlashToastPayload {
     message: string;
@@ -9,9 +11,10 @@ interface FlashToastPayload {
 
 const DISPATCH: Record<ToastVariant, (message: string) => unknown> = {
     success: toast.success,
-    error: toast.error,
     info: toast.info,
     warning: toast.warning,
+    deleted: (message) => toast.error(message, { icon: createElement(Trash2, { className: 'size-4' }) }),
+    error: toast.error,
 };
 
 function isFlashToastPayload(value: unknown): value is FlashToastPayload {
