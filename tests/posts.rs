@@ -142,10 +142,17 @@ async fn owners_can_update_soft_delete_and_restore_their_posts(app: Application)
     assert_eq!(updated.title, "Updated");
     assert!(!updated.published);
 
-    app.delete(format!("/posts/{}", post.id))
+    let soft_deleted = app.delete(format!("/posts/{}", post.id)).acting_as(&owner).await;
+    soft_deleted.assert_redirect();
+
+    app.get("/posts")
         .acting_as(&owner)
+        .with_cookies_from(&soft_deleted)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast.type", "warning")
+        .flash("toast.message", "Post moved to trash.");
 
     let trashed = Post::find_or_fail(post.id).await?;
     assert!(trashed.deleted_at.is_some());
@@ -194,10 +201,20 @@ async fn only_admins_can_force_delete_trashed_posts(app: Application) -> laravel
         .await
         .assert_forbidden();
 
-    app.delete(format!("/posts/{}/force", trashed_post.id))
+    let force_deleted = app
+        .delete(format!("/posts/{}/force", trashed_post.id))
         .acting_as(&admin)
+        .await;
+    force_deleted.assert_redirect();
+
+    app.get("/posts")
+        .acting_as(&admin)
+        .with_cookies_from(&force_deleted)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast.type", "deleted")
+        .flash("toast.message", "Post permanently deleted.");
 
     app.assert_model_missing(&trashed_post).await;
 
