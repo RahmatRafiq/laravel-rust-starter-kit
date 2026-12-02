@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { ShieldCheck, Users } from 'lucide-react';
+import { UserCog, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import SectionLayout, { type SectionNavItem } from '@/layouts/SectionLayout';
@@ -9,7 +9,9 @@ export default function UsersLayout({ title, children }: { title: string; childr
 
     const nav: SectionNavItem[] = [
         ...(auth.permissions.users.manage ? [{ label: 'Users', href: '/users', icon: Users }] : []),
-        ...(auth.permissions.users.manage_roles ? [{ label: 'Roles', href: '/users/roles', icon: ShieldCheck }] : []),
+        ...(auth.permissions.users.manage_roles
+            ? [{ label: 'Role Assignment', href: '/users/roles', icon: UserCog }]
+            : []),
     ];
 
     return (

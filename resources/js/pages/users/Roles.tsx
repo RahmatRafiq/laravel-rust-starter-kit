@@ -200,7 +200,7 @@ export default function UserRoles({ users, roles, table }: Props) {
     );
 
     return (
-        <UsersLayout title="User Roles">
+        <UsersLayout title="Role Assignment">
             <div className="flex flex-col gap-6">
                 <DataTable
                     paginator={users}
