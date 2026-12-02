@@ -220,6 +220,13 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
         .assert_inertia()
         .component("users/Roles");
 
+    app.post("/roles")
+        .acting_as(&admin)
+        .header("referer", "/users/roles")
+        .json(json!({ "name": "support", "inline": true }))
+        .await
+        .assert_redirect_to("/users/roles");
+
     app.put(format!("/users/{}/roles", target.id))
         .acting_as(&admin)
         .json(json!({ "role_ids": [editor_role.id] }))

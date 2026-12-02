@@ -2,12 +2,14 @@ import { router } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
+import { DetailGrid } from '@/components/DetailGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
+import { inlineCreate } from '@/lib/inline-create';
 import type { RoleOption, UserWithRoles } from '@/types';
 
 interface Props {
@@ -77,16 +79,7 @@ export default function UserRoles({ users, roles }: Props) {
     );
 
     const createRoleInline = useCallback((name: string) => {
-        return new Promise<void>((resolve) => {
-            router.post(
-                '/roles',
-                { name },
-                {
-                    preserveScroll: true,
-                    onFinish: () => resolve(),
-                },
-            );
-        });
+        return inlineCreate('/roles', { name, inline: true });
     }, []);
 
     const columns = useMemo<DataTableColumnDef<UserWithRoles>[]>(
@@ -224,16 +217,14 @@ export default function UserRoles({ users, roles }: Props) {
                         <div className="flex flex-col gap-2 text-sm">
                             <p className="font-medium text-foreground">Role details for {user.name}</p>
                             {user.roles.length > 0 ? (
-                                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                    {user.roles.map((role) => (
-                                        <div key={role.id} className="rounded-md border bg-background px-3 py-2">
-                                            <p className="font-medium capitalize text-foreground">{role.name}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {role.description ?? 'No description'}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
+                                <DetailGrid
+                                    items={user.roles.map((role) => ({
+                                        key: role.id,
+                                        title: role.name,
+                                        titleClassName: 'capitalize',
+                                        subtitle: role.description ?? 'No description',
+                                    }))}
+                                />
                             ) : (
                                 <p className="text-xs text-muted-foreground">
                                     This user currently has no assigned roles.

@@ -3,6 +3,7 @@ import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { DetailGrid } from '@/components/DetailGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
@@ -104,7 +105,7 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                                 <>
                                     {post.can.update && (
                                         <Button asChild variant="ghost" size="sm">
-                                            <Link href={`/posts/${post.id}/edit`}>
+                                            <Link href={`/posts/${post.id}/edit`} prefetch>
                                                 <Pencil />
                                                 Edit
                                             </Link>
@@ -226,35 +227,37 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                     renderSubComponent={(post) => (
                         <div className="flex flex-col gap-3 text-sm">
                             <p className="leading-relaxed text-foreground">{post.body}</p>
-                            <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
-                                <div className="rounded-md border bg-background px-3 py-2">
-                                    <span className="block font-medium text-foreground">Author</span>
-                                    <span>
-                                        {post.author.name} ({post.author.email})
-                                    </span>
-                                </div>
-                                <div className="rounded-md border bg-background px-3 py-2">
-                                    <span className="block font-medium text-foreground">Category</span>
-                                    <span>{post.category?.name ?? 'Uncategorized'}</span>
-                                </div>
-                                <div className="rounded-md border bg-background px-3 py-2">
-                                    <span className="block font-medium text-foreground">Created</span>
-                                    <span>{post.created_at}</span>
-                                </div>
-                                <div className="rounded-md border bg-background px-3 py-2">
-                                    <span className="block font-medium text-foreground">
-                                        {post.deleted_at ? 'Deleted at' : 'Updated'}
-                                    </span>
-                                    <span className={post.deleted_at ? 'text-destructive' : undefined}>
-                                        {post.deleted_at ?? post.updated_at}
-                                    </span>
-                                </div>
-                            </div>
+                            <DetailGrid
+                                columns={4}
+                                items={[
+                                    {
+                                        key: 'author',
+                                        title: 'Author',
+                                        subtitle: `${post.author.name} (${post.author.email})`,
+                                    },
+                                    {
+                                        key: 'category',
+                                        title: 'Category',
+                                        subtitle: post.category?.name ?? 'Uncategorized',
+                                    },
+                                    {
+                                        key: 'created',
+                                        title: 'Created',
+                                        subtitle: post.created_at,
+                                    },
+                                    {
+                                        key: 'updated',
+                                        title: post.deleted_at ? 'Deleted at' : 'Updated',
+                                        subtitle: post.deleted_at ?? post.updated_at,
+                                        subtitleClassName: post.deleted_at ? 'text-destructive' : undefined,
+                                    },
+                                ]}
+                            />
                         </div>
                     )}
                     toolbar={
                         <Button asChild size="sm">
-                            <Link href="/posts/create">
+                            <Link href="/posts/create" prefetch>
                                 <Plus />
                                 New post
                             </Link>

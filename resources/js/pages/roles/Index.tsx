@@ -3,6 +3,7 @@ import { Pencil, Plus, Shield, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { DetailGrid } from '@/components/DetailGrid';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
@@ -92,7 +93,7 @@ export default function RolesIndex({ roles }: Props) {
                           cell: ({ row }) => (
                               <div className="flex items-center justify-end gap-1">
                                   <Button asChild variant="ghost" size="sm">
-                                      <Link href={`/roles/${row.original.id}/edit`}>
+                                      <Link href={`/roles/${row.original.id}/edit`} prefetch>
                                           <Pencil />
                                           Edit
                                       </Link>
@@ -141,16 +142,13 @@ export default function RolesIndex({ roles }: Props) {
                                 Permission breakdown for <span className="capitalize">{role.name}</span>
                             </p>
                             {role.permissions.length > 0 ? (
-                                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                    {role.permissions.map((permission) => (
-                                        <div key={permission.id} className="rounded-md border bg-background px-3 py-2">
-                                            <p className="font-medium text-foreground">{permission.name}</p>
-                                            <p className="text-xs text-muted-foreground">
-                                                {permission.description ?? 'No description'}
-                                            </p>
-                                        </div>
-                                    ))}
-                                </div>
+                                <DetailGrid
+                                    items={role.permissions.map((permission) => ({
+                                        key: permission.id,
+                                        title: permission.name,
+                                        subtitle: permission.description ?? 'No description',
+                                    }))}
+                                />
                             ) : (
                                 <p className="text-xs text-muted-foreground">No permissions attached to this role.</p>
                             )}
@@ -159,7 +157,7 @@ export default function RolesIndex({ roles }: Props) {
                     toolbar={
                         canManage ? (
                             <Button asChild size="sm">
-                                <Link href="/roles/create">
+                                <Link href="/roles/create" prefetch>
                                     <Plus />
                                     New role
                                 </Link>

@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef } from 'react';
 
@@ -9,6 +9,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout';
+import { inlineCreate } from '@/lib/inline-create';
 import type { CategoryItem, PostFormData } from '@/types';
 
 interface Props {
@@ -42,18 +43,8 @@ export default function PostForm({ post, categories }: Props) {
 
     function createCategoryInline(name: string) {
         pendingCategoryName.current = name;
-        return new Promise<void>((resolve) => {
-            router.post(
-                '/categories',
-                { name },
-                {
-                    preserveScroll: true,
-                    onError: () => {
-                        pendingCategoryName.current = null;
-                    },
-                    onFinish: () => resolve(),
-                },
-            );
+        return inlineCreate('/categories', { name }, () => {
+            pendingCategoryName.current = null;
         });
     }
 
