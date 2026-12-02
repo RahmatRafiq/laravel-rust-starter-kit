@@ -205,3 +205,15 @@ async fn users_can_reset_their_password(app: Application) -> laravel::Result<()>
 
     Ok(())
 }
+
+#[laravel::test]
+async fn guests_share_empty_auth_props(app: Application) {
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .equals("auth.user", json!(null))
+        .equals("auth.roles", json!([]))
+        .equals("auth.permissions.list", json!([]))
+        .equals("auth.permissions.roles.view", false)
+        .equals("auth.permissions.users.view", false);
+}

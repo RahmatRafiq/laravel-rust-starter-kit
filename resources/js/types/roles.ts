@@ -18,10 +18,3 @@ export interface RoleItem extends RoleOption {
 export interface RoleFormData extends RoleOption {
     permission_ids: number[];
 }
-
-export interface UserWithRoles {
-    id: number;
-    name: string;
-    email: string;
-    roles: RoleOption[];
-}

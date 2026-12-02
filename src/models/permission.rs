@@ -15,6 +15,15 @@ pub struct Permission {
     pub roles: BelongsToMany<Role>,
 }
 
+impl Permission {
+    pub const ROLES_VIEW: &str = "roles.view";
+    pub const ROLES_MANAGE: &str = "roles.manage";
+    pub const USERS_MANAGE: &str = "users.manage";
+    pub const USERS_MANAGE_ROLES: &str = "users.manage_roles";
+    pub const POSTS_MANAGE: &str = "posts.manage";
+    pub const POSTS_FORCE_DELETE: &str = "posts.force_delete";
+}
+
 #[factory(Permission)]
 pub struct PermissionFactory;
 

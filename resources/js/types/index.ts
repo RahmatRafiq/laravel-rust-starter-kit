@@ -13,8 +13,7 @@ export interface AuthPermissions {
         manage: boolean;
     };
     users: {
-        manage: boolean;
-        manage_roles: boolean;
+        view: boolean;
     };
     list: string[];
 }

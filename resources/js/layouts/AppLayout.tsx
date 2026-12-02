@@ -61,15 +61,8 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
         ...(auth.permissions?.roles.view
             ? [{ label: 'Roles & Permissions', href: '/roles', matchPrefixes: ['/roles'], icon: ShieldCheck }]
             : []),
-        ...(auth.permissions?.users.manage || auth.permissions?.users.manage_roles
-            ? [
-                  {
-                      label: 'Users',
-                      href: auth.permissions.users.manage ? '/users' : '/users/roles',
-                      matchPrefixes: ['/users'],
-                      icon: Users,
-                  },
-              ]
+        ...(auth.permissions?.users.view
+            ? [{ label: 'Users', href: '/users', matchPrefixes: ['/users'], icon: Users }]
             : []),
         { label: 'Settings', href: '/settings/profile', matchPrefixes: ['/settings'], icon: Settings },
     ];

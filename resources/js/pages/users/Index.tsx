@@ -1,22 +1,33 @@
 import { Link, router } from '@inertiajs/react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
-import UsersLayout from '@/layouts/UsersLayout';
-import type { Paginator, TableQuery, UserRow } from '@/types';
+import { Separator } from '@/components/ui/separator';
+import AppLayout from '@/layouts/AppLayout';
+import { inlineCreate } from '@/lib/inline-create';
+import type { Paginator, TableQuery, UserRole, UserRow } from '@/types';
 
 interface Props {
     users: Paginator<UserRow>;
+    roles: UserRole[];
     table: TableQuery;
+    can: {
+        create: boolean;
+        manage_roles: boolean;
+    };
 }
 
-export default function UsersIndex({ users, table }: Props) {
+export default function UsersIndex({ users, roles, table, can }: Props) {
     const [deletingUser, setDeletingUser] = useState<UserRow | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [pendingRoles, setPendingRoles] = useState<Record<number, number[]>>({});
+    const [savingUserId, setSavingUserId] = useState<number | null>(null);
 
     function confirmDeleteUser() {
         if (!deletingUser) {
@@ -31,6 +42,51 @@ export default function UsersIndex({ users, table }: Props) {
             },
         });
     }
+
+    const roleIdsOf = useCallback(
+        (user: UserRow): number[] => pendingRoles[user.id] ?? user.roles.map((role) => role.id),
+        [pendingRoles],
+    );
+
+    const setRoleIds = useCallback((user: UserRow, roleIds: number[] | null) => {
+        setPendingRoles((prev) => {
+            const next = { ...prev };
+            if (roleIds === null) {
+                delete next[user.id];
+            } else {
+                next[user.id] = roleIds;
+            }
+            return next;
+        });
+    }, []);
+
+    const isDirty = useCallback(
+        (user: UserRow): boolean => {
+            const current = [...roleIdsOf(user)].sort((a, b) => a - b);
+            const original = user.roles.map((role) => role.id).sort((a, b) => a - b);
+            return current.length !== original.length || current.some((id, index) => id !== original[index]);
+        },
+        [roleIdsOf],
+    );
+
+    const saveRoles = useCallback(
+        (user: UserRow) => {
+            setSavingUserId(user.id);
+            router.put(
+                `/users/${user.id}/roles`,
+                { role_ids: roleIdsOf(user) },
+                {
+                    preserveScroll: true,
+                    onSuccess: () => setRoleIds(user, null),
+                    onError: (errors) => {
+                        toast.error(errors.role_ids ?? 'Failed to update user roles.');
+                    },
+                    onFinish: () => setSavingUserId(null),
+                },
+            );
+        },
+        [roleIdsOf, setRoleIds],
+    );
 
     const columns = useMemo<DataTableColumnDef<UserRow>[]>(
         () => [
@@ -53,19 +109,63 @@ export default function UsersIndex({ users, table }: Props) {
                 id: 'roles',
                 header: 'Roles',
                 enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="flex flex-wrap gap-1.5">
-                        {row.original.roles.length > 0 ? (
-                            row.original.roles.map((role) => (
-                                <Badge key={role} variant="secondary" className="capitalize">
-                                    {role}
-                                </Badge>
-                            ))
-                        ) : (
-                            <span className="text-xs text-muted-foreground">None</span>
-                        )}
-                    </div>
-                ),
+                cell: ({ row }) => {
+                    const user = row.original;
+                    const assignedIds = roleIdsOf(user);
+                    const assigned = roles.filter((role) => assignedIds.includes(role.id));
+
+                    return (
+                        <div className="flex flex-col gap-2 py-0.5">
+                            <div className="flex flex-wrap gap-1.5">
+                                {assigned.length > 0 ? (
+                                    assigned.map((role) => (
+                                        <Badge key={role.id} variant="secondary" className="gap-1 capitalize">
+                                            {role.name}
+                                            {can.manage_roles && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setRoleIds(
+                                                            user,
+                                                            assignedIds.filter((id) => id !== role.id),
+                                                        )
+                                                    }
+                                                    className="rounded-xs p-0.5 hover:bg-foreground/10"
+                                                    aria-label={`Remove ${role.name}`}
+                                                >
+                                                    <X className="size-3" />
+                                                </button>
+                                            )}
+                                        </Badge>
+                                    ))
+                                ) : (
+                                    <span className="text-xs text-muted-foreground">None</span>
+                                )}
+                            </div>
+
+                            {can.manage_roles && (
+                                <div className="w-60">
+                                    <Combobox
+                                        value=""
+                                        options={roles
+                                            .filter((role) => !assignedIds.includes(role.id))
+                                            .map((role) => ({ value: String(role.id), label: role.name }))}
+                                        placeholder="Assign or create role..."
+                                        searchPlaceholder="Search roles..."
+                                        onValueChange={(value) => {
+                                            const id = Number(value);
+                                            if (id) {
+                                                setRoleIds(user, [...assignedIds, id]);
+                                            }
+                                        }}
+                                        onCreate={(name) => inlineCreate('/roles', { name, inline: true })}
+                                        createLabel={(query) => `Create role "${query.toLowerCase()}"`}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    );
+                },
             },
             {
                 accessorKey: 'created_at',
@@ -77,52 +177,93 @@ export default function UsersIndex({ users, table }: Props) {
                 header: '',
                 enableHiding: false,
                 enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="flex items-center justify-end gap-1">
-                        {row.original.can.update && (
-                            <Button asChild variant="ghost" size="sm">
-                                <Link href={`/users/${row.original.id}/edit`} prefetch>
-                                    <Pencil />
-                                    Edit
-                                </Link>
-                            </Button>
-                        )}
-                        {row.original.can.delete && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-destructive hover:text-destructive"
-                                onClick={() => setDeletingUser(row.original)}
-                            >
-                                <Trash2 />
-                                Delete
-                            </Button>
-                        )}
-                    </div>
-                ),
+                cell: ({ row }) => {
+                    const user = row.original;
+
+                    if (isDirty(user)) {
+                        return (
+                            <div className="flex items-center justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setRoleIds(user, null)}
+                                >
+                                    Reset
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    disabled={savingUserId === user.id}
+                                    onClick={() => saveRoles(user)}
+                                >
+                                    <Check />
+                                    {savingUserId === user.id ? 'Saving...' : 'Save roles'}
+                                </Button>
+                            </div>
+                        );
+                    }
+
+                    return (
+                        <div className="flex items-center justify-end gap-1">
+                            {user.can.update && (
+                                <Button asChild variant="ghost" size="sm">
+                                    <Link href={`/users/${user.id}/edit`} prefetch>
+                                        <Pencil />
+                                        Edit
+                                    </Link>
+                                </Button>
+                            )}
+                            {user.can.delete && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-destructive hover:text-destructive"
+                                    onClick={() => setDeletingUser(user)}
+                                >
+                                    <Trash2 />
+                                    Delete
+                                </Button>
+                            )}
+                        </div>
+                    );
+                },
             },
         ],
-        [],
+        [can.manage_roles, isDirty, roleIdsOf, roles, saveRoles, savingUserId, setRoleIds],
     );
 
     return (
-        <UsersLayout title="Users">
-            <DataTable
-                paginator={users}
-                query={table}
-                columns={columns}
-                searchPlaceholder="Search users by name, email, or role..."
-                emptyText="No users found."
-                toolbar={
-                    <Button asChild size="sm">
-                        <Link href="/users/create" prefetch>
-                            <Plus />
-                            New user
-                        </Link>
-                    </Button>
-                }
-            />
+        <AppLayout title="Users">
+            <div className="flex flex-col gap-6">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Manage user accounts and the roles assigned to them.
+                    </p>
+                </div>
+
+                <Separator />
+
+                <DataTable
+                    paginator={users}
+                    query={table}
+                    columns={columns}
+                    searchPlaceholder="Search users by name, email, or role..."
+                    emptyText="No users found."
+                    toolbar={
+                        can.create && (
+                            <Button asChild size="sm">
+                                <Link href="/users/create" prefetch>
+                                    <Plus />
+                                    New user
+                                </Link>
+                            </Button>
+                        )
+                    }
+                />
+            </div>
 
             <ConfirmDialog
                 open={deletingUser !== null}
@@ -141,6 +282,6 @@ export default function UsersIndex({ users, table }: Props) {
                 processing={deleting}
                 onConfirm={confirmDeleteUser}
             />
-        </UsersLayout>
+        </AppLayout>
     );
 }

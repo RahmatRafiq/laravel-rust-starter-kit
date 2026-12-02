@@ -2,11 +2,15 @@ use app::models::{Permission, Role, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
+async fn role_names(user: &User) -> laravel::Result<Vec<String>> {
+    Ok(user.roles().get().await?.into_iter().map(|role| role.name).collect())
+}
+
 #[laravel::test]
 async fn guests_are_redirected_from_rbac_pages_to_login(app: Application) {
     app.get("/roles").await.assert_redirect_to("/login");
     app.get("/roles/create").await.assert_redirect_to("/login");
-    app.get("/users/roles").await.assert_redirect_to("/login");
+    app.get("/users").await.assert_redirect_to("/login");
 }
 
 #[laravel::test]
@@ -20,7 +24,7 @@ async fn regular_users_cannot_access_roles_or_user_role_management(app: Applicat
         .acting_as(&user)
         .await
         .assert_forbidden();
-    app.get("/users/roles").acting_as(&user).await.assert_forbidden();
+    app.get("/users").acting_as(&user).await.assert_forbidden();
 
     app.post("/roles")
         .acting_as(&user)
@@ -213,17 +217,17 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
     let editor_role = create!(Role { name: "editor" }).await?;
     editor_role.permissions().attach(&view_perm).await?;
 
-    app.get("/users/roles")
+    app.get("/users")
         .acting_as(&admin)
         .await
         .assert_ok()
         .assert_inertia()
-        .component("users/Roles")
-        .equals("auth.permissions.users.manage_roles", true)
+        .component("users/Index")
+        .equals("can.manage_roles", true)
         .has_count("users.data", 2)
         .equals("users.total", 2);
 
-    app.get(format!("/users/roles?search={}", target.email))
+    app.get(format!("/users?search={}", target.email))
         .acting_as(&admin)
         .await
         .assert_inertia()
@@ -232,10 +236,10 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
 
     app.post("/roles")
         .acting_as(&admin)
-        .header("referer", "/users/roles")
+        .header("referer", "/users")
         .json(json!({ "name": "support", "inline": true }))
         .await
-        .assert_redirect_to("/users/roles");
+        .assert_redirect_to("/users");
 
     app.put(format!("/users/{}/roles", target.id))
         .acting_as(&admin)
@@ -243,8 +247,7 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
         .await
         .assert_redirect();
 
-    assert!(target.has_role("editor").await?);
-    assert!(target.has_permission("roles.view").await?);
+    assert_eq!(role_names(&target).await?, ["editor"]);
 
     app.get("/roles").acting_as(&target).await.assert_ok();
 
@@ -254,8 +257,8 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
         .await
         .assert_redirect();
 
-    assert!(!target.has_role("editor").await?);
-    assert!(!target.has_permission("roles.view").await?);
+    assert!(role_names(&target).await?.is_empty());
+    app.get("/roles").acting_as(&target).await.assert_forbidden();
 
     Ok(())
 }
@@ -325,8 +328,7 @@ async fn delegated_role_managers_cannot_escalate_their_own_privileges(app: Appli
         .await
         .assert_forbidden();
 
-    assert!(!manager.is_admin().await?);
-    assert!(!manager.has_permission("posts.force_delete").await?);
+    assert_eq!(role_names(&manager).await?, ["manager"]);
 
     app.post("/roles")
         .acting_as(&manager)
@@ -345,7 +347,7 @@ async fn delegated_role_managers_cannot_escalate_their_own_privileges(app: Appli
         .await
         .assert_redirect();
 
-    assert!(colleague.has_permission("roles.manage").await?);
+    assert_eq!(role_names(&colleague).await?, ["deputy"]);
 
     Ok(())
 }
@@ -366,7 +368,7 @@ async fn the_last_admin_cannot_lose_the_admin_role_or_delete_their_account(app: 
         .await
         .assert_invalid(&["password"]);
 
-    assert!(admin.is_admin().await?);
+    assert_eq!(role_names(&admin).await?, [Role::ADMIN]);
 
     let other_admin = User::factory().admin().create().await?;
 
@@ -376,7 +378,7 @@ async fn the_last_admin_cannot_lose_the_admin_role_or_delete_their_account(app: 
         .await
         .assert_redirect();
 
-    assert!(!admin.is_admin().await?);
+    assert!(role_names(&admin).await?.is_empty());
 
     Ok(())
 }
@@ -420,6 +422,33 @@ async fn roles_index_paginates_and_searches_on_the_server(app: Application) -> l
         .await
         .assert_inertia()
         .equals("roles.data.0.name", "role-12");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn role_assigners_see_users_but_cannot_manage_accounts(app: Application) -> laravel::Result<()> {
+    let assign = create!(Permission {
+        name: "users.manage_roles"
+    })
+    .await?;
+    let assigner_role = create!(Role { name: "assigner" }).await?;
+    assigner_role.permissions().attach(&assign).await?;
+    let assigner = User::factory().create().await?;
+    assigner.roles().attach(&assigner_role).await?;
+
+    app.get("/users")
+        .acting_as(&assigner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("users/Index")
+        .equals("auth.permissions.users.view", true)
+        .equals("can.create", false)
+        .equals("can.manage_roles", true)
+        .equals("users.data.0.can.update", false);
+
+    app.get("/users/create").acting_as(&assigner).await.assert_forbidden();
 
     Ok(())
 }

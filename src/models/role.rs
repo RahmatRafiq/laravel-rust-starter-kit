@@ -31,43 +31,35 @@ pub struct RolePolicy;
 #[policy]
 impl RolePolicy {
     pub async fn view_any(user: &User) -> laravel::Result<bool> {
-        Ok(user.is_admin().await?
-            || user.has_permission("roles.view").await?
-            || user.has_permission("roles.manage").await?)
+        let abilities = user.abilities().await?;
+
+        Ok(abilities.can(Permission::ROLES_VIEW) || abilities.can(Permission::ROLES_MANAGE))
     }
 
     pub async fn create(user: &User) -> laravel::Result<bool> {
-        Self::can_manage(user).await
+        Ok(user.abilities().await?.can(Permission::ROLES_MANAGE))
     }
 
     pub async fn update(user: &User, role: &Role) -> laravel::Result<Access> {
-        if !Self::can_manage(user).await? {
-            return Ok(Access::deny("You are not authorized to update roles."));
-        }
+        let abilities = user.abilities().await?;
 
-        if role.is_admin() && !user.is_admin().await? {
-            return Ok(Access::deny("Only administrators may modify the admin role."));
-        }
-
-        Ok(Access::allow())
+        Ok(if !abilities.can(Permission::ROLES_MANAGE) {
+            Access::deny("You are not authorized to update roles.")
+        } else if role.is_admin() && !abilities.is_admin() {
+            Access::deny("Only administrators may modify the admin role.")
+        } else {
+            Access::allow()
+        })
     }
 
     pub async fn delete(user: &User, role: &Role) -> laravel::Result<Access> {
-        if !Self::can_manage(user).await? {
-            return Ok(Access::deny("You are not authorized to delete roles."));
-        }
-
-        if role.is_admin() {
-            return Ok(Access::deny("The admin role cannot be deleted."));
-        }
-
-        Ok(Access::allow())
-    }
-}
-
-impl RolePolicy {
-    async fn can_manage(user: &User) -> laravel::Result<bool> {
-        Ok(user.is_admin().await? || user.has_permission("roles.manage").await?)
+        Ok(if !user.abilities().await?.can(Permission::ROLES_MANAGE) {
+            Access::deny("You are not authorized to delete roles.")
+        } else if role.is_admin() {
+            Access::deny("The admin role cannot be deleted.")
+        } else {
+            Access::allow()
+        })
     }
 }
 

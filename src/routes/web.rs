@@ -62,7 +62,6 @@ pub fn routes(route: &mut Router) {
         route.get("/users/{user}/edit", users::edit);
         route.patch("/users/{user}", users::update);
         route.delete("/users/{user}", users::destroy);
-        route.get("/users/roles", user_roles::index);
         route.put("/users/{user}/roles", user_roles::update);
 
         route.get("/settings", async || Redirect::to("/settings/profile"));

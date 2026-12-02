@@ -3,7 +3,6 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page};
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::models::User;
@@ -33,16 +32,10 @@ pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<UpdateProfile>,
 ) -> laravel::Result<Redirect> {
-    let email_verified_at = if form.email != user.email {
-        None::<Timestamp>
-    } else {
-        user.email_verified_at
-    };
-
     update!(user {
         name: &form.name,
         email: &form.email,
-        email_verified_at,
+        email_verified_at: user.verified_at_for(&form.email),
     })
     .await?;
 

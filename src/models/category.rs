@@ -2,7 +2,7 @@ use laravel::auth::policy;
 use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{Post, User};
+use crate::models::{Permission, Post, User};
 
 #[model]
 pub struct Category {
@@ -27,19 +27,13 @@ impl CategoryPolicy {
         true
     }
 
+    // Categories are shared by every post, so only post managers may change them.
     pub async fn update(user: &User) -> laravel::Result<bool> {
-        Self::can_manage(user).await
+        Ok(user.abilities().await?.can(Permission::POSTS_MANAGE))
     }
 
     pub async fn delete(user: &User) -> laravel::Result<bool> {
-        Self::can_manage(user).await
-    }
-}
-
-impl CategoryPolicy {
-    // Categories are shared by every post, so only post managers may change them.
-    async fn can_manage(user: &User) -> laravel::Result<bool> {
-        Ok(user.is_admin().await? || user.has_permission("posts.manage").await?)
+        Self::update(user).await
     }
 }
 

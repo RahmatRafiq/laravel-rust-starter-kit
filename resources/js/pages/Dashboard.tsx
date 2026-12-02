@@ -84,7 +84,7 @@ export default function Dashboard() {
                         </CardContent>
                     </Card>
 
-                    {auth.permissions?.roles.view || auth.permissions?.users.manage_roles ? (
+                    {auth.permissions?.roles.view || auth.permissions?.users.view ? (
                         <Card className="flex flex-col">
                             <CardHeader>
                                 <div className="flex items-center gap-2 text-muted-foreground">
@@ -106,9 +106,9 @@ export default function Dashboard() {
                                             </Link>
                                         </Button>
                                     )}
-                                    {auth.permissions?.users.manage_roles && (
+                                    {auth.permissions?.users.view && (
                                         <Button asChild variant="outline" size="sm">
-                                            <Link href="/users/roles" prefetch>
+                                            <Link href="/users" prefetch>
                                                 <Users />
                                                 Users
                                             </Link>

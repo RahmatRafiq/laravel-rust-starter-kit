@@ -133,7 +133,7 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(form): Valid<StoreRole>,
 ) -> laravel::Result<Redirect> {
-    if !user.holds_permissions(&form.permission_ids).await? {
+    if !user.abilities().await?.holds(&form.permission_ids) {
         invalid!(permission_ids => GRANT_DENIED);
     }
 
@@ -179,7 +179,7 @@ pub async fn update(
         .filter(|id| !current.contains(id))
         .collect();
 
-    if !user.holds_permissions(&granted).await? {
+    if !user.abilities().await?.holds(&granted) {
         invalid!(permission_ids => GRANT_DENIED);
     }
 

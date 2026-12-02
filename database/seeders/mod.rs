@@ -6,12 +6,12 @@ use crate::models::{Category, Permission, Post, Role, User};
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
     let permissions = [
-        ("roles.view", "View roles and permissions"),
-        ("roles.manage", "Create, update, and delete roles"),
-        ("users.manage", "Create, update, and delete users"),
-        ("users.manage_roles", "Assign roles to users"),
-        ("posts.manage", "Edit, soft-delete, and restore any post"),
-        ("posts.force_delete", "Permanently delete trashed posts"),
+        (Permission::ROLES_VIEW, "View roles and permissions"),
+        (Permission::ROLES_MANAGE, "Create, update, and delete roles"),
+        (Permission::USERS_MANAGE, "Create, update, and delete users"),
+        (Permission::USERS_MANAGE_ROLES, "Assign roles to users"),
+        (Permission::POSTS_MANAGE, "Edit, soft-delete, and restore any post"),
+        (Permission::POSTS_FORCE_DELETE, "Permanently delete trashed posts"),
     ]
     .map(|(name, description)| {
         row!(Permission {
@@ -40,7 +40,7 @@ pub async fn database() -> laravel::Result<()> {
     let all_permission_ids: Vec<i64> = all_permissions.iter().map(|permission| permission.id).collect();
 
     let mut admin_user = None;
-    if let Some(admin_role) = Role::first_where(Role::name.eq("admin")).await? {
+    if let Some(admin_role) = Role::first_where(Role::name.eq(Role::ADMIN)).await? {
         admin_role.permissions().sync(&all_permission_ids).await?;
 
         let admin = User::first_or_create(
@@ -52,7 +52,13 @@ pub async fn database() -> laravel::Result<()> {
         )
         .await?;
 
-        if !admin.has_role("admin").await? {
+        if !admin
+            .roles()
+            .query()
+            .filter(Role::id.eq(admin_role.id))
+            .exists()
+            .await?
+        {
             admin.roles().attach(&admin_role).await?;
         }
 
@@ -61,7 +67,7 @@ pub async fn database() -> laravel::Result<()> {
 
     if let Some(editor_role) = Role::first_where(Role::name.eq("editor")).await? {
         let editor_perms = Permission::query()
-            .filter(Permission::name.is_in(["roles.view", "posts.manage"]))
+            .filter(Permission::name.is_in([Permission::ROLES_VIEW, Permission::POSTS_MANAGE]))
             .get()
             .await?;
         let editor_perm_ids: Vec<i64> = editor_perms.iter().map(|permission| permission.id).collect();
@@ -79,7 +85,13 @@ pub async fn database() -> laravel::Result<()> {
         )
         .await?;
 
-        if !user.has_role("member").await? {
+        if !user
+            .roles()
+            .query()
+            .filter(Role::id.eq(member_role.id))
+            .exists()
+            .await?
+        {
             user.roles().attach(&member_role).await?;
         }
 

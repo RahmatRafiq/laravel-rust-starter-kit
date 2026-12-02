@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::auth::{Authenticated, Passwords};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -7,9 +9,24 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::http::table::TableQuery;
-use crate::models::{Role, User, UserAccess, UserPolicy};
+use crate::models::{Role, User, UserPolicy};
 
 #[derive(Serialize)]
+struct RoleOption {
+    id: i64,
+    name: String,
+}
+
+impl From<&Role> for RoleOption {
+    fn from(role: &Role) -> Self {
+        Self {
+            id: role.id,
+            name: role.name.clone(),
+        }
+    }
+}
+
+#[derive(Serialize, Default)]
 struct UserAbilities {
     update: bool,
     delete: bool,
@@ -22,7 +39,7 @@ struct UserRow {
     email: String,
     email_verified_at: Option<Timestamp>,
     created_at: Timestamp,
-    roles: Vec<String>,
+    roles: Vec<RoleOption>,
     can: UserAbilities,
 }
 
@@ -70,31 +87,47 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query
         query = query.order_by(order);
     }
 
-    let access = UserAccess::for_user(&user).await?;
     let users = query
         .with(User::roles)
         .order_by(User::id.asc())
         .paginate(table.per_page)
         .await?
-        .with_query_string()
-        .map(|item| {
-            let is_admin = item.roles.iter().any(Role::is_admin);
+        .with_query_string();
 
-            UserRow {
-                can: UserAbilities {
-                    update: access.update(is_admin).allowed(),
-                    delete: access.delete(&item, is_admin).allowed(),
-                },
-                roles: item.roles.iter().map(|role| role.name.clone()).collect(),
-                id: item.id,
-                name: item.name,
-                email: item.email,
-                email_verified_at: item.email_verified_at,
-                created_at: item.created_at,
-            }
-        });
+    let mut abilities = HashMap::new();
+    for target in users.items() {
+        abilities.insert(
+            target.id,
+            UserAbilities {
+                update: user.can(UserPolicy::update, target).await?,
+                delete: user.can(UserPolicy::delete, target).await?,
+            },
+        );
+    }
 
-    Ok(inertia::render("users/Index", props! { users, table }))
+    let users = users.map(|target| UserRow {
+        can: abilities.remove(&target.id).unwrap_or_default(),
+        roles: target.roles.iter().map(RoleOption::from).collect(),
+        id: target.id,
+        name: target.name,
+        email: target.email,
+        email_verified_at: target.email_verified_at,
+        created_at: target.created_at,
+    });
+
+    let can = serde_json::json!({
+        "create": user.can(UserPolicy::create, ()).await?,
+        "manage_roles": user.can(UserPolicy::manage_roles, ()).await?,
+    });
+    let roles: Vec<RoleOption> = Role::query()
+        .order_by(Role::name.asc())
+        .get()
+        .await?
+        .iter()
+        .map(RoleOption::from)
+        .collect();
+
+    Ok(inertia::render("users/Index", props! { users, roles, table, can }))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
@@ -139,6 +172,7 @@ pub async fn update(mut target: User, Valid(form): Valid<UpdateUser>) -> laravel
     update!(target {
         name: &form.name,
         email: &form.email,
+        email_verified_at: target.verified_at_for(&form.email),
     })
     .await?;
 

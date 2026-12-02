@@ -54,7 +54,8 @@ async fn admins_can_create_users_who_receive_a_password_setup_link(app: Applicat
         .assert_inertia()
         .component("users/Index")
         .equals("users.total", 1)
-        .equals("auth.permissions.users.manage", true);
+        .equals("auth.permissions.users.view", true)
+        .equals("can.create", true);
 
     app.post("/users")
         .acting_as(&admin)
@@ -155,6 +156,30 @@ async fn admins_can_delete_other_admins_but_never_themselves(app: Application) -
         .assert_forbidden();
 
     app.assert_model_exists(&first).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_a_users_email_clears_its_verification(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let member = User::factory().create().await?;
+
+    app.patch(format!("/users/{}", member.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Renamed", "email": member.email }))
+        .await
+        .assert_redirect_to("/users");
+    let renamed = User::find_or_fail(member.id).await?;
+    assert!(renamed.email_verified_at.is_some());
+
+    app.patch(format!("/users/{}", member.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Renamed", "email": "moved@example.com" }))
+        .await
+        .assert_redirect_to("/users");
+    let moved = User::find_or_fail(member.id).await?;
+    assert!(moved.email_verified_at.is_none());
 
     Ok(())
 }

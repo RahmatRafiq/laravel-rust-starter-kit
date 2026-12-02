@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import UsersLayout from '@/layouts/UsersLayout';
+import AppLayout from '@/layouts/AppLayout';
 import type { UserFormData } from '@/types';
 
 interface Props {
@@ -30,12 +30,19 @@ export default function UserForm({ user }: Props) {
     }
 
     return (
-        <UsersLayout title={isEditing ? 'Edit user' : 'Create user'}>
+        <AppLayout title={isEditing ? 'Edit user' : 'Create user'}>
             <div className="flex flex-col gap-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                    <h2 className="text-lg font-semibold tracking-tight">
-                        {isEditing ? `Edit user: ${user.name}` : 'Create user'}
-                    </h2>
+                    <div>
+                        <h1 className="text-2xl font-semibold tracking-tight">
+                            {isEditing ? `Edit user: ${user.name}` : 'Create user'}
+                        </h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            {isEditing
+                                ? 'Changing the email address marks it unverified.'
+                                : 'The new user receives a link to set their own password.'}
+                        </p>
+                    </div>
                     <Button asChild variant="outline" size="sm">
                         <Link href="/users">
                             <ArrowLeft />
@@ -94,6 +101,6 @@ export default function UserForm({ user }: Props) {
                     </CardContent>
                 </Card>
             </div>
-        </UsersLayout>
+        </AppLayout>
     );
 }

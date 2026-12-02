@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use laravel::auth::{Access, Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
@@ -29,67 +30,97 @@ pub struct User {
 }
 
 impl User {
-    pub async fn has_role(&self, name: &str) -> laravel::Result<bool> {
-        Role::query()
-            .has_where(Role::users, User::id.eq(self.id))
-            .filter(Role::name.eq(name))
-            .exists()
-            .await
+    pub async fn abilities(&self) -> laravel::Result<Arc<Abilities>> {
+        load_abilities(self.id).await
     }
 
-    pub async fn is_admin(&self) -> laravel::Result<bool> {
-        self.has_role(Role::ADMIN).await
-    }
-
-    pub async fn has_permission(&self, name: &str) -> laravel::Result<bool> {
-        Permission::query()
-            .filter(Permission::name.eq(name))
-            .has_where(Permission::roles, Role::users.exists_where(User::id.eq(self.id)))
-            .exists()
-            .await
-    }
-
-    pub async fn permission_names(&self) -> laravel::Result<Vec<String>> {
-        let permissions = if self.is_admin().await? {
-            Permission::query().order_by(Permission::name.asc()).get().await?
+    /// A new address is unproven, so changing it clears the verification.
+    pub fn verified_at_for(&self, email: &str) -> Option<Timestamp> {
+        if email == self.email {
+            self.email_verified_at
         } else {
-            Permission::query()
-                .has_where(Permission::roles, Role::users.exists_where(User::id.eq(self.id)))
-                .order_by(Permission::name.asc())
-                .get()
-                .await?
-        };
+            None
+        }
+    }
 
-        Ok(permissions.into_iter().map(|permission| permission.name).collect())
+    pub async fn is_last_admin(&self) -> laravel::Result<bool> {
+        let admins = admin_ids().await?;
+
+        Ok(admins.len() == 1 && admins.contains(&self.id))
+    }
+}
+
+/// A user's roles and permissions. Memoized per request, so every policy and
+/// shared prop can ask without re-querying; role changes made during a request
+/// are only seen from the next one.
+pub struct Abilities {
+    roles: Vec<String>,
+    permissions: Vec<Permission>,
+}
+
+impl Abilities {
+    pub fn roles(&self) -> &[String] {
+        &self.roles
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.roles.iter().any(|role| role == Role::ADMIN)
+    }
+
+    pub fn can(&self, permission: &str) -> bool {
+        self.is_admin() || self.permissions.iter().any(|held| held.name == permission)
+    }
+
+    pub fn permission_names(&self) -> Vec<&str> {
+        self.permissions
+            .iter()
+            .map(|permission| permission.name.as_str())
+            .collect()
     }
 
     /// Non-admins may only hand out permissions they already hold, so delegated
     /// role management can never be used to escalate privileges.
-    pub async fn holds_permissions(&self, permission_ids: &[i64]) -> laravel::Result<bool> {
-        if permission_ids.is_empty() || self.is_admin().await? {
-            return Ok(true);
-        }
+    pub fn holds(&self, permission_ids: &[i64]) -> bool {
+        self.is_admin()
+            || permission_ids
+                .iter()
+                .all(|id| self.permissions.iter().any(|held| held.id == *id))
+    }
+}
 
-        let wanted: BTreeSet<i64> = permission_ids.iter().copied().collect();
-        let held = Permission::query()
-            .filter(Permission::id.is_in(wanted.iter().copied()))
-            .has_where(Permission::roles, Role::users.exists_where(User::id.eq(self.id)))
-            .count()
-            .await?;
+#[laravel::once]
+async fn load_abilities(user_id: i64) -> laravel::Result<Arc<Abilities>> {
+    let roles: Vec<String> = Role::query()
+        .has_where(Role::users, User::id.eq(user_id))
+        .order_by(Role::name.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|role| role.name)
+        .collect();
 
-        Ok(held == wanted.len() as u64)
+    let mut permissions = Permission::query().order_by(Permission::name.asc());
+    if !roles.iter().any(|role| role == Role::ADMIN) {
+        permissions = permissions.has_where(Permission::roles, Role::users.exists_where(User::id.eq(user_id)));
     }
 
-    pub async fn admin_count() -> laravel::Result<u64> {
-        User::query()
-            .has_where(User::roles, Role::name.eq(Role::ADMIN))
-            .count()
-            .await
-    }
+    Ok(Arc::new(Abilities {
+        roles,
+        permissions: permissions.get().await?,
+    }))
+}
 
-    pub async fn is_last_admin(&self) -> laravel::Result<bool> {
-        Ok(self.is_admin().await? && User::admin_count().await? <= 1)
-    }
+#[laravel::once]
+async fn admin_ids() -> laravel::Result<Arc<BTreeSet<i64>>> {
+    let ids = User::query()
+        .has_where(User::roles, Role::name.eq(Role::ADMIN))
+        .get()
+        .await?
+        .into_iter()
+        .map(|user| user.id)
+        .collect();
+
+    Ok(Arc::new(ids))
 }
 
 impl From<&User> for Address {
@@ -98,74 +129,90 @@ impl From<&User> for Address {
     }
 }
 
-/// A user's account-management permissions, loaded once so listing many users
-/// doesn't re-query roles for every row.
-pub struct UserAccess {
-    user_id: i64,
-    admin: bool,
-    manages: bool,
-}
-
-impl UserAccess {
-    pub async fn for_user(user: &User) -> laravel::Result<Self> {
-        let admin = user.is_admin().await?;
-
-        Ok(Self {
-            user_id: user.id,
-            admin,
-            manages: admin || user.has_permission("users.manage").await?,
-        })
-    }
-
-    pub fn manages(&self) -> bool {
-        self.manages
-    }
-
-    pub fn update(&self, target_is_admin: bool) -> Access {
-        if !self.manages {
-            Access::deny("You are not authorized to manage users.")
-        } else if target_is_admin && !self.admin {
-            Access::deny("Only administrators may modify administrators.")
-        } else {
-            Access::allow()
-        }
-    }
-
-    /// Barring self-deletion also protects the last administrator: only an
-    /// admin may delete an admin, so the last one could only delete themselves.
-    pub fn delete(&self, target: &User, target_is_admin: bool) -> Access {
-        if target.id == self.user_id {
-            Access::deny("Delete your own account from your profile settings.")
-        } else {
-            self.update(target_is_admin)
-        }
-    }
-}
-
 pub struct UserPolicy;
 
 #[policy]
 impl UserPolicy {
     pub async fn view_any(user: &User) -> laravel::Result<bool> {
-        Ok(UserAccess::for_user(user).await?.manages())
+        let abilities = user.abilities().await?;
+
+        Ok(abilities.can(Permission::USERS_MANAGE) || abilities.can(Permission::USERS_MANAGE_ROLES))
     }
 
     pub async fn create(user: &User) -> laravel::Result<bool> {
-        Ok(UserAccess::for_user(user).await?.manages())
+        Ok(user.abilities().await?.can(Permission::USERS_MANAGE))
     }
 
     pub async fn update(user: &User, target: &User) -> laravel::Result<Access> {
-        Ok(UserAccess::for_user(user).await?.update(target.is_admin().await?))
+        let abilities = user.abilities().await?;
+
+        Ok(if !abilities.can(Permission::USERS_MANAGE) {
+            Access::deny("You are not authorized to manage users.")
+        } else if admin_ids().await?.contains(&target.id) && !abilities.is_admin() {
+            Access::deny("Only administrators may modify administrators.")
+        } else {
+            Access::allow()
+        })
     }
 
+    /// Barring self-deletion also protects the last administrator: only an
+    /// admin may delete an admin, so the last one could only delete themselves.
     pub async fn delete(user: &User, target: &User) -> laravel::Result<Access> {
-        Ok(UserAccess::for_user(user)
-            .await?
-            .delete(target, target.is_admin().await?))
+        if target.id == user.id {
+            return Ok(Access::deny("Delete your own account from your profile settings."));
+        }
+
+        Self::update(user, target).await
     }
 
     pub async fn manage_roles(user: &User) -> laravel::Result<bool> {
-        Ok(user.is_admin().await? || user.has_permission("users.manage_roles").await?)
+        Ok(user.abilities().await?.can(Permission::USERS_MANAGE_ROLES))
+    }
+}
+
+impl UserPolicy {
+    /// Role changes are refused as form errors on `role_ids` rather than a 403,
+    /// so the reason shows next to the roles being edited.
+    pub async fn role_change_error(
+        user: &User,
+        target: &User,
+        requested: &[Role],
+    ) -> laravel::Result<Option<&'static str>> {
+        let abilities = user.abilities().await?;
+        let current = target.roles().get().await?;
+        let added: Vec<i64> = requested
+            .iter()
+            .filter(|role| !current.iter().any(|held| held.id == role.id))
+            .map(|role| role.id)
+            .collect();
+        let adds_admin = requested.iter().any(|role| role.is_admin() && added.contains(&role.id));
+        let removes_admin = current
+            .iter()
+            .any(|role| role.is_admin() && !requested.iter().any(|kept| kept.id == role.id));
+
+        if (adds_admin || removes_admin) && !abilities.is_admin() {
+            return Ok(Some("Only administrators may grant or revoke the admin role."));
+        }
+
+        if removes_admin && target.is_last_admin().await? {
+            return Ok(Some("At least one administrator is required."));
+        }
+
+        let granted: Vec<i64> = Permission::query()
+            .has_where(Permission::roles, Role::id.is_in(added))
+            .get()
+            .await?
+            .into_iter()
+            .map(|permission| permission.id)
+            .collect();
+
+        if !abilities.holds(&granted) {
+            return Ok(Some(
+                "You cannot assign roles with permissions you do not hold yourself.",
+            ));
+        }
+
+        Ok(None)
     }
 }
 
