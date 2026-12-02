@@ -28,3 +28,6 @@ export interface SharedData {
     status: string | null;
     [key: string]: unknown;
 }
+
+export type * from './posts';
+export type * from './roles';

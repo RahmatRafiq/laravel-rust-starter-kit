@@ -8,19 +8,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
-
-interface RoleOption {
-    id: number;
-    name: string;
-    description: string | null;
-}
-
-interface UserWithRoles {
-    id: number;
-    name: string;
-    email: string;
-    roles: RoleOption[];
-}
+import type { RoleOption, UserWithRoles } from '@/types';
 
 interface Props {
     users: UserWithRoles[];

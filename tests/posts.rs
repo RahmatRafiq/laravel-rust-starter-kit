@@ -5,6 +5,7 @@ use laravel::testing::prelude::*;
 #[laravel::test]
 async fn guests_are_redirected_from_posts_to_login(app: Application) {
     app.get("/posts").await.assert_redirect_to("/login");
+    app.get("/posts/create").await.assert_redirect_to("/login");
 }
 
 #[laravel::test]
@@ -60,6 +61,15 @@ async fn users_can_create_categories_inline_and_create_posts(app: Application) -
         .await?
         .expect("category created");
 
+    app.get("/posts/create")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("posts/Form")
+        .equals("post", serde_json::Value::Null)
+        .has_count("categories", 1);
+
     let created = app
         .post("/posts")
         .acting_as(&user)
@@ -70,7 +80,7 @@ async fn users_can_create_categories_inline_and_create_posts(app: Application) -
             "published": true,
         }))
         .await;
-    created.assert_redirect();
+    created.assert_redirect_to("/posts");
 
     app.get("/posts")
         .acting_as(&user)
@@ -100,6 +110,22 @@ async fn owners_can_update_soft_delete_and_restore_their_posts(app: Application)
     let other = User::factory().create().await?;
     let post = create!(Post::factory() { user: &owner, title: "Original" }).await?;
 
+    app.get(format!("/posts/{}/edit", post.id))
+        .acting_as(&other)
+        .await
+        .assert_forbidden();
+
+    app.get("/posts/999999/edit").acting_as(&owner).await.assert_not_found();
+
+    app.get(format!("/posts/{}/edit", post.id))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("posts/Form")
+        .equals("post.id", post.id)
+        .equals("post.title", "Original");
+
     app.patch(format!("/posts/{}", post.id))
         .acting_as(&other)
         .json(json!({ "title": "Hijack", "body": "Nope", "category_id": null, "published": false }))
@@ -110,7 +136,7 @@ async fn owners_can_update_soft_delete_and_restore_their_posts(app: Application)
         .acting_as(&owner)
         .json(json!({ "title": "Updated", "body": "New body", "category_id": null, "published": false }))
         .await
-        .assert_redirect();
+        .assert_redirect_to("/posts");
 
     let updated = Post::find_or_fail(post.id).await?;
     assert_eq!(updated.title, "Updated");
@@ -123,6 +149,11 @@ async fn owners_can_update_soft_delete_and_restore_their_posts(app: Application)
 
     let trashed = Post::find_or_fail(post.id).await?;
     assert!(trashed.deleted_at.is_some());
+
+    app.get(format!("/posts/{}/edit", post.id))
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
 
     app.patch(format!("/posts/{}", post.id))
         .acting_as(&owner)

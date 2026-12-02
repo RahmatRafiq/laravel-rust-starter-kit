@@ -65,6 +65,19 @@ struct PostCounts {
     all: u64,
 }
 
+#[derive(Serialize)]
+struct PostFormData {
+    id: i64,
+    title: String,
+    body: String,
+    category_id: Option<i64>,
+    published: bool,
+}
+
+async fn load_categories() -> laravel::Result<Vec<Category>> {
+    Category::query().order_by(Category::name.asc()).get().await
+}
+
 #[laravel::input]
 #[validate(authorize(PostPolicy::create))]
 pub struct StorePost {
@@ -142,17 +155,39 @@ pub async fn index(
         });
     }
 
-    let categories = Category::query().order_by(Category::name.asc()).get().await?;
     let counts = PostCounts {
         active: active_count,
         trashed: trashed_count,
         all: active_count + trashed_count,
     };
 
+    Ok(inertia::render("posts/Index", props! { posts, filters, counts }))
+}
+
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(PostPolicy::create, ()).await?;
+
+    let categories = load_categories().await?;
+
     Ok(inertia::render(
-        "posts/Index",
-        props! { posts, categories, filters, counts },
+        "posts/Form",
+        props! { post => None::<PostFormData>, categories },
     ))
+}
+
+pub async fn edit(Authenticated(user): Authenticated<User>, post: Post) -> laravel::Result<Page> {
+    user.authorize(PostPolicy::update, &post).await?;
+
+    let categories = load_categories().await?;
+    let post = PostFormData {
+        id: post.id,
+        title: post.title,
+        body: post.body,
+        category_id: post.category_id,
+        published: post.published,
+    };
+
+    Ok(inertia::render("posts/Form", props! { post => Some(post), categories }))
 }
 
 pub async fn store(
@@ -170,7 +205,7 @@ pub async fn store(
 
     inertia::flash("toast", "Post created.")?;
 
-    Ok(Redirect::back())
+    Ok(redirect!(index))
 }
 
 pub async fn update(mut post: Post, Valid(form): Valid<UpdatePost>) -> laravel::Result<Redirect> {
@@ -184,7 +219,7 @@ pub async fn update(mut post: Post, Valid(form): Valid<UpdatePost>) -> laravel::
 
     inertia::flash("toast", "Post updated.")?;
 
-    Ok(Redirect::back())
+    Ok(redirect!(index))
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, mut post: Post) -> laravel::Result<Redirect> {

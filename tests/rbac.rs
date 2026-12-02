@@ -5,6 +5,7 @@ use laravel::testing::prelude::*;
 #[laravel::test]
 async fn guests_are_redirected_from_rbac_pages_to_login(app: Application) {
     app.get("/roles").await.assert_redirect_to("/login");
+    app.get("/roles/create").await.assert_redirect_to("/login");
     app.get("/users/roles").await.assert_redirect_to("/login");
 }
 
@@ -14,6 +15,11 @@ async fn regular_users_cannot_access_roles_or_user_role_management(app: Applicat
     let role = Role::factory().create().await?;
 
     app.get("/roles").acting_as(&user).await.assert_forbidden();
+    app.get("/roles/create").acting_as(&user).await.assert_forbidden();
+    app.get(format!("/roles/{}/edit", role.id))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
     app.get("/users/roles").acting_as(&user).await.assert_forbidden();
 
     app.post("/roles")
@@ -66,6 +72,12 @@ async fn users_with_roles_view_permission_can_view_roles_but_not_manage_them(app
         .equals("auth.permissions.roles.view", true)
         .equals("auth.permissions.roles.manage", false);
 
+    app.get("/roles/create").acting_as(&editor).await.assert_forbidden();
+    app.get(format!("/roles/{}/edit", editor_role.id))
+        .acting_as(&editor)
+        .await
+        .assert_forbidden();
+
     app.post("/roles")
         .acting_as(&editor)
         .json(json!({ "name": "blocked", "permission_ids": [] }))
@@ -93,6 +105,15 @@ async fn admins_can_create_permissions_and_manage_roles(app: Application) -> lar
         .await?
         .expect("created permission exists");
 
+    app.get("/roles/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("roles/Form")
+        .equals("role", serde_json::Value::Null)
+        .has_count("permissions", 2);
+
     let created_role = app
         .post("/roles")
         .acting_as(&admin)
@@ -102,7 +123,7 @@ async fn admins_can_create_permissions_and_manage_roles(app: Application) -> lar
             "permission_ids": [initial_perm.id, publish_perm.id],
         }))
         .await;
-    created_role.assert_redirect();
+    created_role.assert_redirect_to("/roles");
 
     app.get("/roles")
         .acting_as(&admin)
@@ -117,6 +138,18 @@ async fn admins_can_create_permissions_and_manage_roles(app: Application) -> lar
         .expect("moderator role exists");
     assert_eq!(moderator.permissions().count().await?, 2);
 
+    app.get("/roles/999999/edit").acting_as(&admin).await.assert_not_found();
+
+    app.get(format!("/roles/{}/edit", moderator.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("roles/Form")
+        .equals("role.id", moderator.id)
+        .equals("role.name", "moderator")
+        .has_count("role.permission_ids", 2);
+
     app.patch(format!("/roles/{}", moderator.id))
         .acting_as(&admin)
         .json(json!({
@@ -125,7 +158,7 @@ async fn admins_can_create_permissions_and_manage_roles(app: Application) -> lar
             "permission_ids": [publish_perm.id],
         }))
         .await
-        .assert_redirect();
+        .assert_redirect_to("/roles");
 
     let reviewer = Role::find_or_fail(moderator.id).await?;
     assert_eq!(reviewer.name, "reviewer");
