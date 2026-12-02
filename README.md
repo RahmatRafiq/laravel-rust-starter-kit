@@ -1,5 +1,63 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
+## About This Starter Kit
+
+This starter kit builds on the official Laravel for Rust skeleton with an Inertia + React + TypeScript + Tailwind frontend and the pieces most applications need on day one:
+
+- **Authentication** — registration, login (rate limited), logout, and password reset (rate limited).
+- **Settings** — profile, password, account deletion, and light/dark appearance.
+- **Roles & permissions** — role management, per-user role assignment, and policy-based checks. Non-admins can only grant permissions they already hold, and the last administrator can never be removed.
+- **Posts demo** — a CRUD example with categories, soft delete, restore, and permanent delete.
+- **UI** — shadcn/ui components, toast notifications, confirm dialogs, and a reusable `DataTable` with server-side pagination, search, and sorting.
+
+### Getting Started
+
+```bash
+cp .env.example .env            # then set your DB_* credentials (PostgreSQL by default)
+npm install
+cargo run -- key:generate
+cargo run -- migrate
+cargo run -- db:seed
+npm run dev                     # server, queue worker, and Vite together
+```
+
+If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `cargo run -- <command>`.
+
+### Seeded Accounts
+
+`db:seed` creates these accounts, both with the password `password`:
+
+| Email | Role |
+| --- | --- |
+| `admin@example.com` | `admin` — every permission |
+| `test@example.com` | `member` — no extra permissions |
+
+> **Warning:** these credentials are for local development only. Never run the seeder against a production database.
+
+### Permissions
+
+The seeder defines the following permissions. Users with the `admin` role pass every check.
+
+| Permission | Allows |
+| --- | --- |
+| `roles.view` | Viewing roles and permissions |
+| `roles.manage` | Creating, updating, and deleting roles |
+| `users.manage_roles` | Assigning roles to users |
+| `posts.manage` | Editing, trashing, and restoring any post |
+| `posts.force_delete` | Permanently deleting trashed posts |
+
+### Development
+
+| Task | Command |
+| --- | --- |
+| Run tests | `cargo test` |
+| Lint / format Rust | `cargo clippy --all-targets` / `cargo fmt` |
+| Typecheck frontend | `npm run types:check` |
+| Lint / format frontend | `npm run check` / `npm run check:fix` |
+| Build assets | `npm run build` |
+
+See [`AGENTS.md`](AGENTS.md) for the project layout and coding conventions.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:

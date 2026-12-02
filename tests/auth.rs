@@ -126,6 +126,27 @@ async fn login_attempts_are_throttled_after_five_failures(app: Application) -> l
 }
 
 #[laravel::test]
+async fn password_reset_requests_are_throttled(app: Application) {
+    for _ in 0..6 {
+        app.post("/forgot-password")
+            .form([("email", "someone@example.com")])
+            .await
+            .assert_redirect();
+    }
+
+    app.post("/forgot-password")
+        .form([("email", "someone@example.com")])
+        .await
+        .assert_too_many_requests();
+
+    app.post("/forgot-password")
+        .with_ip([203, 0, 113, 7])
+        .form([("email", "someone@example.com")])
+        .await
+        .assert_redirect();
+}
+
+#[laravel::test]
 async fn users_can_log_out(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
