@@ -16,6 +16,42 @@ interface Props {
 
 const CLONE_COMMAND = `git clone ${REPO_URL}.git`;
 
+const FEATURES = [
+    {
+        group: 'Accounts',
+        items: [
+            { title: 'Authentication', description: 'Registration, login, and password resets with rate limiting.' },
+            { title: 'Users', description: 'Create, edit, and delete accounts from a single table.' },
+            {
+                title: 'Roles & permissions',
+                description: 'Assign roles inline; permissions decide what each role can do.',
+            },
+            { title: 'Settings', description: 'Profile, password, and a light, dark, or system appearance.' },
+        ],
+    },
+    {
+        group: 'Content',
+        items: [
+            { title: 'Posts', description: 'Drafts, publishing, and a quick preview in a side sheet.' },
+            { title: 'Trash', description: 'Soft delete and restore, with permanent delete behind a permission.' },
+            { title: 'Categories', description: 'Pick or create a category inline from a searchable combobox.' },
+            { title: 'Data tables', description: 'Server-side search, sorting, and pagination with expandable rows.' },
+        ],
+    },
+    {
+        group: 'Foundation',
+        items: [
+            {
+                title: 'Policies',
+                description: 'Permission-backed policies, loaded once per request and shared with the UI.',
+            },
+            { title: 'Inertia', description: 'React and TypeScript pages, styled with Tailwind and shadcn/ui.' },
+            { title: 'Typed models', description: 'Compile-time checked queries, relationships, and factories.' },
+            { title: 'Testing', description: 'HTTP feature tests covering auth, users, roles, and posts.' },
+        ],
+    },
+];
+
 // Film-grain texture drawn with SVG noise, tiled over the page like the one on laravel.com/rust.
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='192' height='192'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
@@ -24,10 +60,6 @@ export default function Welcome({ laravelVersion }: Props) {
 
     return (
         <div className="relative min-h-screen overflow-hidden bg-background text-muted-foreground">
-            <div
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 bottom-0 mx-auto h-3/5 opacity-60 max-w-6xl bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] mask-[linear-gradient(to_bottom,transparent,black_70%)] bg-size-[48px_48px]"
-            />
             <Terrain />
             <div
                 aria-hidden
@@ -115,7 +147,30 @@ export default function Welcome({ laravelVersion }: Props) {
                     </div>
                 </main>
 
-                <footer className="flex items-center justify-center gap-4 pb-6">
+                <section className="-mx-4 border-t border-border/60 bg-background sm:-mx-8">
+                    <p className="max-w-3xl px-4 py-12 text-2xl font-medium tracking-tight sm:px-8 sm:text-3xl">
+                        <span className="text-foreground">Start from a working app.</span> Accounts, roles, a full CRUD
+                        demo, and tests, wired together the Laravel way.
+                    </p>
+                    {FEATURES.map(({ group, items }) => (
+                        <div
+                            key={group}
+                            className="grid gap-6 border-t border-border/60 px-4 py-10 sm:px-8 md:grid-cols-[1fr_3fr]"
+                        >
+                            <h2 className="text-sm">{group}</h2>
+                            <dl className="grid gap-x-12 gap-y-8 sm:grid-cols-2">
+                                {items.map(({ title, description }) => (
+                                    <div key={title}>
+                                        <dt className="text-sm font-medium text-foreground">{title}</dt>
+                                        <dd className="mt-1.5 text-sm leading-relaxed">{description}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </div>
+                    ))}
+                </section>
+
+                <footer className="-mx-4 flex items-center justify-center gap-4 border-t border-border/60 bg-background py-6 sm:-mx-8">
                     <img
                         src={laravel}
                         alt="Laravel"
@@ -195,11 +250,11 @@ function Terrain() {
         <>
             {!rendering && (
                 <div
-                    className="absolute inset-0 bg-cover bg-top bg-no-repeat opacity-20 dark:mask-[linear-gradient(to_bottom,black_30%,transparent_55%)]"
+                    className="absolute inset-x-0 top-0 h-screen bg-cover bg-top bg-no-repeat opacity-20 mask-[linear-gradient(to_bottom,black_30%,transparent_55%)]"
                     style={{ backgroundImage: `url(${sky})` }}
                 />
             )}
-            <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-0 size-full" />
+            <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-screen w-full" />
         </>
     );
 }
