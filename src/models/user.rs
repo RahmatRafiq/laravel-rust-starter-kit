@@ -1,8 +1,10 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, IntoCreate, Relation, create, factory, model};
 use laravel::time::Timestamp;
+
+use crate::models::{Permission, Role};
 
 #[model]
 #[derive(Authenticatable)]
@@ -17,11 +19,59 @@ pub struct User {
     pub remember_token: Option<RememberToken>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[belongs_to_many]
+    pub roles: BelongsToMany<Role>,
+}
+
+impl User {
+    pub async fn has_role(&self, name: &str) -> laravel::Result<bool> {
+        Role::query()
+            .has_where(Role::users, User::id.eq(self.id))
+            .filter(Role::name.eq(name))
+            .exists()
+            .await
+    }
+
+    pub async fn is_admin(&self) -> laravel::Result<bool> {
+        self.has_role("admin").await
+    }
+
+    pub async fn has_permission(&self, name: &str) -> laravel::Result<bool> {
+        Permission::query()
+            .filter(Permission::name.eq(name))
+            .has_where(Permission::roles, Role::users.exists_where(User::id.eq(self.id)))
+            .exists()
+            .await
+    }
+
+    pub async fn permission_names(&self) -> laravel::Result<Vec<String>> {
+        let permissions = if self.is_admin().await? {
+            Permission::query().order_by(Permission::name.asc()).get().await?
+        } else {
+            Permission::query()
+                .has_where(Permission::roles, Role::users.exists_where(User::id.eq(self.id)))
+                .order_by(Permission::name.asc())
+                .get()
+                .await?
+        };
+
+        Ok(permissions.into_iter().map(|permission| permission.name).collect())
+    }
 }
 
 impl From<&User> for Address {
     fn from(user: &User) -> Self {
         Address::new(&user.email).with_name(&user.name)
+    }
+}
+
+pub struct UserPolicy;
+
+#[policy]
+impl UserPolicy {
+    pub async fn manage_roles(user: &User) -> laravel::Result<bool> {
+        Ok(user.is_admin().await? || user.has_permission("users.manage_roles").await?)
     }
 }
 
@@ -40,5 +90,22 @@ impl UserFactory {
 
     pub fn unverified(self) -> Self {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
+    }
+
+    pub fn admin(self) -> Self {
+        self.after_creating(|user| async move {
+            let role = Role::first_or_create(
+                Role::name.eq("admin"),
+                create!(Role {
+                    name: "admin",
+                    description: Some("Full administrative access"),
+                }),
+            )
+            .await?;
+
+            user.roles().attach(&role).await?;
+
+            Ok(())
+        })
     }
 }
