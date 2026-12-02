@@ -94,3 +94,11 @@
         @apply bg-background text-foreground font-sans;
     }
 }
+
+/* Tighten Sonner light richColors text luminance to pass WCAG AA (>= 4.5:1). */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+    --success-text: hsl(140, 100%, 24%);
+    --info-text: hsl(210, 92%, 38%);
+    --warning-text: hsl(31, 92%, 33%);
+    --error-text: hsl(360, 90%, 38%);
+}
