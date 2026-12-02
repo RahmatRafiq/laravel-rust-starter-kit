@@ -38,7 +38,9 @@ pub fn routes(route: &mut Router) {
         route.post("/categories", categories::store);
 
         route.get("/roles", roles::index);
+        route.get("/roles/create", roles::create);
         route.post("/roles", roles::store);
+        route.get("/roles/{role}/edit", roles::edit);
         route.patch("/roles/{role}", roles::update);
         route.delete("/roles/{role}", roles::destroy);
         route.post("/permissions", permissions::store);

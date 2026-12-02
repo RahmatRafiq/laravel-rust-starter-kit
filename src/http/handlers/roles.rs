@@ -16,6 +16,18 @@ struct RoleItem {
     permissions: Vec<Permission>,
 }
 
+#[derive(Serialize)]
+struct RoleFormData {
+    id: i64,
+    name: String,
+    description: Option<String>,
+    permission_ids: Vec<i64>,
+}
+
+async fn load_permissions() -> laravel::Result<Vec<Permission>> {
+    Permission::query().order_by(Permission::name.asc()).get().await
+}
+
 #[laravel::input]
 #[validate(authorize(RolePolicy::create))]
 pub struct StoreRole {
@@ -66,9 +78,44 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
-    let permissions = Permission::query().order_by(Permission::name.asc()).get().await?;
+    Ok(inertia::render("roles/Index", props! { roles }))
+}
 
-    Ok(inertia::render("roles/Index", props! { roles, permissions }))
+pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(RolePolicy::create, ()).await?;
+
+    let permissions = load_permissions().await?;
+
+    Ok(inertia::render(
+        "roles/Form",
+        props! { role => None::<RoleFormData>, permissions },
+    ))
+}
+
+pub async fn edit(Authenticated(user): Authenticated<User>, role: Role) -> laravel::Result<Page> {
+    user.authorize(RolePolicy::update, &role).await?;
+
+    let permission_ids = role
+        .permissions()
+        .get()
+        .await?
+        .into_iter()
+        .map(|permission| permission.id)
+        .collect();
+
+    let role = RoleFormData {
+        id: role.id,
+        name: role.name,
+        description: role.description,
+        permission_ids,
+    };
+
+    let permissions = load_permissions().await?;
+
+    Ok(inertia::render(
+        "roles/Form",
+        props! { role => Some(role), permissions },
+    ))
 }
 
 pub async fn store(Valid(form): Valid<StoreRole>) -> laravel::Result<Redirect> {
@@ -84,7 +131,7 @@ pub async fn store(Valid(form): Valid<StoreRole>) -> laravel::Result<Redirect> {
 
     inertia::flash("toast", "Role created.")?;
 
-    Ok(Redirect::back())
+    Ok(redirect!(index))
 }
 
 pub async fn update(mut role: Role, Valid(form): Valid<UpdateRole>) -> laravel::Result<Redirect> {
@@ -102,7 +149,7 @@ pub async fn update(mut role: Role, Valid(form): Valid<UpdateRole>) -> laravel::
 
     inertia::flash("toast", "Role updated.")?;
 
-    Ok(Redirect::back())
+    Ok(redirect!(index))
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, role: Role) -> laravel::Result<Redirect> {
