@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { AppearanceToggle } from '@/components/AppearanceToggle';
 import { Button } from '@/components/ui/button';
+import { DOCS_URL } from '@/lib/constants';
 
 import laravel from '../../images/laravel.svg';
 import sky from '../../images/sky.webp';
@@ -10,8 +11,6 @@ import sky from '../../images/sky.webp';
 interface Props {
     laravelVersion: string;
 }
-
-const docs = 'https://laravel.com/rust/docs';
 
 export default function Welcome({ laravelVersion }: Props) {
     const { auth } = usePage().props;
@@ -52,7 +51,7 @@ export default function Welcome({ laravelVersion }: Props) {
                     className="h-6 w-auto opacity-65 dark:invert"
                 />
                 <a
-                    href={docs}
+                    href={DOCS_URL}
                     target="_blank"
                     rel="noreferrer"
                     className="font-medium text-muted-foreground underline decoration-muted-foreground/30 underline-offset-4 transition hover:decoration-muted-foreground text-[11px]"

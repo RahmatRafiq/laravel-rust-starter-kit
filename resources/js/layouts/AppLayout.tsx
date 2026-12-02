@@ -27,6 +27,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { DOCS_URL, REPO_URL } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 import type { User } from '@/types';
 
@@ -43,8 +44,8 @@ interface NavItem {
 }
 
 const externalNav = [
-    { label: 'Repository', href: 'https://github.com/RahmatRafiq/rust-laravel-kit', icon: Code2 },
-    { label: 'Documentation', href: 'https://laravel.com/rust/docs', icon: BookOpen },
+    { label: 'Repository', href: REPO_URL, icon: Code2 },
+    { label: 'Documentation', href: DOCS_URL, icon: BookOpen },
 ];
 
 export default function AppLayout({ title, children }: AppLayoutProps) {
