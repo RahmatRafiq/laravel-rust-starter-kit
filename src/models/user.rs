@@ -1,10 +1,10 @@
 use laravel::auth::{Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
-use laravel::model::{BelongsToMany, Faker, IntoCreate, Relation, create, factory, model};
+use laravel::model::{BelongsToMany, Faker, HasMany, IntoCreate, Relation, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::{Permission, Role};
+use crate::models::{Permission, Post, Role};
 
 #[model]
 #[derive(Authenticatable)]
@@ -22,6 +22,8 @@ pub struct User {
 
     #[belongs_to_many]
     pub roles: BelongsToMany<Role>,
+    #[has_many]
+    pub posts: HasMany<Post>,
 }
 
 impl User {

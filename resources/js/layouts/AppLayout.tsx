@@ -3,6 +3,7 @@ import {
     BookOpen,
     ChevronsUpDown,
     Code2,
+    FileText,
     LayoutDashboard,
     LogOut,
     type LucideIcon,
@@ -54,6 +55,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
     const user = auth.user;
     const primaryNav: NavItem[] = [
         { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+        { label: 'Posts Demo', href: '/posts', matchPrefix: '/posts', icon: FileText },
         ...(auth.permissions?.roles.view
             ? [{ label: 'Roles & Permissions', href: '/roles', matchPrefix: '/roles', icon: ShieldCheck }]
             : []),

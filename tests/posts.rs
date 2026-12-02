@@ -1,0 +1,165 @@
+use app::models::{Category, Post, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn guests_are_redirected_from_posts_to_login(app: Application) {
+    app.get("/posts").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn posts_index_filters_active_trashed_and_all_views(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let active = create!(Post::factory() { user: &user, title: "Active Post" }).await?;
+    let trashed = create!(Post::factory().trashed() { user: &user, title: "Trashed Post" }).await?;
+
+    app.get("/posts")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("posts/Index")
+        .equals("filters.view", "active")
+        .equals("counts.active", 1)
+        .equals("counts.trashed", 1)
+        .equals("counts.all", 2)
+        .has_count("posts", 1)
+        .equals("posts.0.id", active.id);
+
+    app.get("/posts?view=trashed")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("filters.view", "trashed")
+        .has_count("posts", 1)
+        .equals("posts.0.id", trashed.id);
+
+    app.get("/posts?view=all")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("filters.view", "all")
+        .has_count("posts", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn users_can_create_categories_inline_and_create_posts(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/categories")
+        .acting_as(&user)
+        .json(json!({ "name": "WebGPU" }))
+        .await
+        .assert_redirect();
+
+    let category = Category::first_where(Category::name.eq("WebGPU"))
+        .await?
+        .expect("category created");
+
+    app.post("/posts")
+        .acting_as(&user)
+        .json(json!({
+            "title": "Hello WebGPU",
+            "body": "Terrain rendering in browser.",
+            "category_id": category.id,
+            "published": true,
+        }))
+        .await
+        .assert_redirect();
+
+    app.assert_database_has(
+        "posts",
+        json!({
+            "user_id": user.id,
+            "category_id": category.id,
+            "title": "Hello WebGPU",
+            "published": true,
+        }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn owners_can_update_soft_delete_and_restore_their_posts(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let post = create!(Post::factory() { user: &owner, title: "Original" }).await?;
+
+    app.patch(format!("/posts/{}", post.id))
+        .acting_as(&other)
+        .json(json!({ "title": "Hijack", "body": "Nope", "category_id": null, "published": false }))
+        .await
+        .assert_forbidden();
+
+    app.patch(format!("/posts/{}", post.id))
+        .acting_as(&owner)
+        .json(json!({ "title": "Updated", "body": "New body", "category_id": null, "published": false }))
+        .await
+        .assert_redirect();
+
+    let updated = Post::find_or_fail(post.id).await?;
+    assert_eq!(updated.title, "Updated");
+    assert!(!updated.published);
+
+    app.delete(format!("/posts/{}", post.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+
+    let trashed = Post::find_or_fail(post.id).await?;
+    assert!(trashed.deleted_at.is_some());
+
+    app.patch(format!("/posts/{}", post.id))
+        .acting_as(&owner)
+        .json(json!({ "title": "Edit Trashed", "body": "Blocked", "category_id": null, "published": true }))
+        .await
+        .assert_forbidden();
+
+    app.post(format!("/posts/{}/restore", post.id))
+        .acting_as(&other)
+        .await
+        .assert_forbidden();
+
+    app.post(format!("/posts/{}/restore", post.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+
+    let restored = Post::find_or_fail(post.id).await?;
+    assert!(restored.deleted_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_admins_can_force_delete_trashed_posts(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let admin = User::factory().admin().create().await?;
+    let active_post = create!(Post::factory() { user: &owner }).await?;
+    let trashed_post = create!(Post::factory().trashed() { user: &owner }).await?;
+
+    app.delete(format!("/posts/{}/force", active_post.id))
+        .acting_as(&admin)
+        .await
+        .assert_forbidden();
+
+    app.delete(format!("/posts/{}/force", trashed_post.id))
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
+
+    app.delete(format!("/posts/{}/force", trashed_post.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    app.assert_model_missing(&trashed_post).await;
+
+    Ok(())
+}

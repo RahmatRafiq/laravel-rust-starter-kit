@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ArrowRight, ArrowUpRight, BookOpen, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { ArrowRight, FileText, ShieldCheck, UserCheck, Users } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,21 +42,22 @@ export default function Dashboard() {
                     <Card className="flex flex-col">
                         <CardHeader>
                             <div className="flex items-center gap-2 text-muted-foreground">
-                                <BookOpen className="size-4" />
-                                <CardDescription>Documentation</CardDescription>
+                                <FileText className="size-4" />
+                                <CardDescription>CRUD Demo</CardDescription>
                             </div>
-                            <CardTitle className="text-base">Laravel for Rust</CardTitle>
+                            <CardTitle className="text-base">Posts &amp; Soft Deletes</CardTitle>
                         </CardHeader>
                         <CardContent className="flex flex-1 flex-col gap-4">
                             <p className="flex-1 text-sm text-muted-foreground">
-                                Learn routing, models, validation, policies, and everything else Laravel Rust offers.
+                                Explore DataTable pagination, expandable row details, inline Combobox categories, and
+                                Active / Trash / All tabs.
                             </p>
                             <div>
                                 <Button asChild variant="outline" size="sm">
-                                    <a href="https://laravel.com/rust/docs" target="_blank" rel="noreferrer">
-                                        Open docs
-                                        <ArrowUpRight />
-                                    </a>
+                                    <Link href="/posts" prefetch>
+                                        Open Posts
+                                        <ArrowRight />
+                                    </Link>
                                 </Button>
                             </div>
                         </CardContent>
