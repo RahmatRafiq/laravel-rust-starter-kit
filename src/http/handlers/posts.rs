@@ -230,7 +230,10 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut post: Post) -
     })
     .await?;
 
-    inertia::flash("toast", "Post moved to trash.")?;
+    inertia::flash(
+        "toast",
+        serde_json::json!({ "type": "warning", "message": "Post moved to trash." }),
+    )?;
 
     Ok(Redirect::back())
 }

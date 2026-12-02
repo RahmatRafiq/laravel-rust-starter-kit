@@ -9,7 +9,10 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, post: Post) -> la
 
     post.delete().await?;
 
-    inertia::flash("toast", "Post permanently deleted.")?;
+    inertia::flash(
+        "toast",
+        serde_json::json!({ "type": "deleted", "message": "Post permanently deleted." }),
+    )?;
 
     Ok(Redirect::back())
 }
