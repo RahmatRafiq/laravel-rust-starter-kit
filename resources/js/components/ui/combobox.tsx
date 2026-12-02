@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown, Loader2, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -26,7 +26,8 @@ interface ComboboxProps {
     defaultValue?: string;
     onValueChange?: (value: string) => void;
     onSearchChange?: (search: string) => void;
-    onCreate?: (label: string) => Promise<ComboboxOption | string | void> | ComboboxOption | string | void;
+    /** Persists a new option; the parent refreshes `options` (e.g. via an Inertia reload) to show it. */
+    onCreate?: (label: string) => Promise<void> | void;
     createLabel?: (query: string) => string;
     name?: string;
     placeholder?: string;
@@ -57,19 +58,11 @@ export function Combobox({
     const [search, setSearch] = useState('');
     const [creating, setCreating] = useState(false);
     const [internalValue, setInternalValue] = useState(defaultValue);
-    const [inlineOptions, setInlineOptions] = useState<ComboboxOption[]>([]);
 
     const currentValue = value !== undefined ? value : internalValue;
-
-    const mergedOptions = useMemo(() => {
-        const seen = new Set(options.map((option) => option.value));
-        const extra = inlineOptions.filter((option) => !seen.has(option.value));
-        return [...options, ...extra];
-    }, [options, inlineOptions]);
-
-    const selectedOption = mergedOptions.find((option) => option.value === currentValue);
+    const selectedOption = options.find((option) => option.value === currentValue);
     const trimmedSearch = search.trim();
-    const hasExactMatch = mergedOptions.some((option) => option.label.toLowerCase() === trimmedSearch.toLowerCase());
+    const hasExactMatch = options.some((option) => option.label.toLowerCase() === trimmedSearch.toLowerCase());
     const canCreate = Boolean(onCreate && trimmedSearch.length > 0 && !hasExactMatch);
 
     function updateValue(nextValue: string) {
@@ -93,19 +86,7 @@ export function Combobox({
 
         setCreating(true);
         try {
-            const result = await onCreate(trimmedSearch);
-            let created: ComboboxOption;
-
-            if (typeof result === 'string') {
-                created = { value: result, label: trimmedSearch };
-            } else if (result) {
-                created = result;
-            } else {
-                created = { value: trimmedSearch, label: trimmedSearch };
-            }
-
-            setInlineOptions((prev) => (prev.some((item) => item.value === created.value) ? prev : [...prev, created]));
-            updateValue(created.value);
+            await onCreate(trimmedSearch);
             setSearch('');
             setOpen(false);
         } finally {
@@ -150,7 +131,7 @@ export function Combobox({
                             {!canCreate && <CommandEmpty>{emptyText}</CommandEmpty>}
 
                             <CommandGroup>
-                                {mergedOptions.map((option) => (
+                                {options.map((option) => (
                                     <CommandItem
                                         key={option.value}
                                         value={option.label}
@@ -170,7 +151,7 @@ export function Combobox({
 
                             {canCreate && (
                                 <>
-                                    {mergedOptions.length > 0 && <CommandSeparator />}
+                                    {options.length > 0 && <CommandSeparator />}
                                     <CommandGroup forceMount>
                                         <CommandItem
                                             forceMount
