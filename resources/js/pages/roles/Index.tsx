@@ -1,6 +1,6 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Shield, Trash2, X } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useCallback, useMemo, useState } from 'react';
 
 import { InputError } from '@/components/InputError';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Combobox } from '@/components/ui/combobox';
+import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
@@ -52,16 +53,19 @@ export default function RolesIndex({ roles, permissions }: Props) {
         setShowCreateForm(true);
     }
 
-    function startEdit(role: RoleItem) {
-        setShowCreateForm(false);
-        setEditingRole(role);
-        form.setData({
-            name: role.name,
-            description: role.description ?? '',
-            permission_ids: role.permissions.map((permission) => permission.id),
-        });
-        form.clearErrors();
-    }
+    const startEdit = useCallback(
+        (role: RoleItem) => {
+            setShowCreateForm(false);
+            setEditingRole(role);
+            form.setData({
+                name: role.name,
+                description: role.description ?? '',
+                permission_ids: role.permissions.map((permission) => permission.id),
+            });
+            form.clearErrors();
+        },
+        [form],
+    );
 
     function cancelForm() {
         setShowCreateForm(false);
@@ -108,11 +112,11 @@ export default function RolesIndex({ roles, permissions }: Props) {
         });
     }
 
-    function deleteRole(role: RoleItem) {
+    const deleteRole = useCallback((role: RoleItem) => {
         router.delete(`/roles/${role.id}`, {
             preserveScroll: true,
         });
-    }
+    }, []);
 
     const availablePermissionOptions = permissions
         .filter((permission) => !form.data.permission_ids.includes(permission.id))
@@ -121,23 +125,101 @@ export default function RolesIndex({ roles, permissions }: Props) {
             label: permission.name,
         }));
 
+    const columns = useMemo<DataTableColumnDef<RoleItem>[]>(
+        () => [
+            {
+                accessorKey: 'name',
+                header: 'Role',
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-2 font-medium capitalize">
+                        <Shield className="size-4 text-muted-foreground" />
+                        <span>{row.original.name}</span>
+                    </div>
+                ),
+            },
+            {
+                accessorKey: 'description',
+                header: 'Description',
+                cell: ({ row }) => (
+                    <span className="text-muted-foreground">{row.original.description ?? 'No description'}</span>
+                ),
+            },
+            {
+                id: 'permissions',
+                accessorFn: (row) => row.permissions.map((permission) => permission.name).join(', '),
+                header: 'Permissions',
+                enableSorting: false,
+                cell: ({ row }) => (
+                    <div className="flex flex-wrap gap-1.5">
+                        {row.original.permissions.length > 0 ? (
+                            row.original.permissions.map((permission) => (
+                                <Badge key={permission.id} variant="outline">
+                                    {permission.name}
+                                </Badge>
+                            ))
+                        ) : (
+                            <span className="text-xs text-muted-foreground">None</span>
+                        )}
+                    </div>
+                ),
+            },
+            {
+                accessorKey: 'users_count',
+                header: 'Users',
+                cell: ({ row }) => (
+                    <Badge variant="secondary">
+                        {row.original.users_count} {row.original.users_count === 1 ? 'user' : 'users'}
+                    </Badge>
+                ),
+            },
+            ...(canManage
+                ? [
+                      {
+                          id: 'actions',
+                          header: '',
+                          enableHiding: false,
+                          enableSorting: false,
+                          enableGlobalFilter: false,
+                          cell: ({ row }) => (
+                              <div className="flex items-center justify-end gap-1">
+                                  <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => startEdit(row.original)}
+                                  >
+                                      <Pencil />
+                                      Edit
+                                  </Button>
+                                  {row.original.name !== 'admin' && (
+                                      <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          className="text-destructive hover:text-destructive"
+                                          onClick={() => deleteRole(row.original)}
+                                      >
+                                          <Trash2 />
+                                          Delete
+                                      </Button>
+                                  )}
+                              </div>
+                          ),
+                      } satisfies DataTableColumnDef<RoleItem>,
+                  ]
+                : []),
+        ],
+        [canManage, deleteRole, startEdit],
+    );
+
     return (
         <AppLayout title="Roles & Permissions">
             <div className="flex flex-col gap-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight">Roles &amp; Permissions</h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Manage application roles and assign fine-grained permissions.
-                        </p>
-                    </div>
-
-                    {canManage && !showCreateForm && !editingRole && (
-                        <Button type="button" onClick={startCreate}>
-                            <Plus />
-                            New role
-                        </Button>
-                    )}
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight">Roles &amp; Permissions</h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Manage application roles and assign fine-grained permissions.
+                    </p>
                 </div>
 
                 {status && (
@@ -163,7 +245,7 @@ export default function RolesIndex({ roles, permissions }: Props) {
                             </Button>
                         </CardHeader>
                         <CardContent>
-                            <form onSubmit={submitForm} className="flex flex-col gap-4 max-w-2xl">
+                            <form onSubmit={submitForm} className="flex max-w-2xl flex-col gap-4">
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="grid gap-2">
                                         <Label htmlFor="role-name">Role name</Label>
@@ -255,64 +337,41 @@ export default function RolesIndex({ roles, permissions }: Props) {
                     </Card>
                 )}
 
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {roles.map((role) => (
-                        <Card key={role.id} className="flex flex-col">
-                            <CardHeader>
-                                <div className="flex items-start justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <Shield className="size-4 text-muted-foreground" />
-                                        <CardTitle className="text-base capitalize">{role.name}</CardTitle>
-                                    </div>
-                                    <Badge variant="secondary">
-                                        {role.users_count} {role.users_count === 1 ? 'user' : 'users'}
-                                    </Badge>
+                <DataTable
+                    data={roles}
+                    columns={columns}
+                    searchPlaceholder="Search roles, descriptions, or permissions..."
+                    emptyText="No roles found."
+                    renderSubComponent={(role) => (
+                        <div className="flex flex-col gap-2 text-sm">
+                            <p className="font-medium text-foreground">
+                                Permission breakdown for <span className="capitalize">{role.name}</span>
+                            </p>
+                            {role.permissions.length > 0 ? (
+                                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                    {role.permissions.map((permission) => (
+                                        <div key={permission.id} className="rounded-md border bg-background px-3 py-2">
+                                            <p className="font-medium text-foreground">{permission.name}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {permission.description ?? 'No description'}
+                                            </p>
+                                        </div>
+                                    ))}
                                 </div>
-                                <CardDescription>{role.description ?? 'No description provided.'}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex flex-1 flex-col gap-4">
-                                <div className="flex flex-1 flex-wrap content-start gap-1.5">
-                                    {role.permissions.length > 0 ? (
-                                        role.permissions.map((permission) => (
-                                            <Badge key={permission.id} variant="outline">
-                                                {permission.name}
-                                            </Badge>
-                                        ))
-                                    ) : (
-                                        <span className="text-xs text-muted-foreground">No permissions assigned.</span>
-                                    )}
-                                </div>
-
-                                {canManage && (
-                                    <div className="flex items-center gap-2 border-t pt-3">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => startEdit(role)}
-                                        >
-                                            <Pencil />
-                                            Edit
-                                        </Button>
-
-                                        {role.name !== 'admin' && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="text-destructive hover:text-destructive"
-                                                onClick={() => deleteRole(role)}
-                                            >
-                                                <Trash2 />
-                                                Delete
-                                            </Button>
-                                        )}
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
+                            ) : (
+                                <p className="text-xs text-muted-foreground">No permissions attached to this role.</p>
+                            )}
+                        </div>
+                    )}
+                    toolbar={
+                        canManage && !showCreateForm && !editingRole ? (
+                            <Button type="button" onClick={startCreate}>
+                                <Plus />
+                                New role
+                            </Button>
+                        ) : null
+                    }
+                />
             </div>
         </AppLayout>
     );
