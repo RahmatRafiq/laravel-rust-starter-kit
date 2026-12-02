@@ -3,7 +3,7 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions};
-use crate::http::handlers::{dashboard, settings, welcome};
+use crate::http::handlers::{dashboard, permissions, roles, settings, user_roles, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -24,6 +24,15 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.get("/dashboard", dashboard::show);
+
+        route.get("/roles", roles::index);
+        route.post("/roles", roles::store);
+        route.patch("/roles/{role}", roles::update);
+        route.delete("/roles/{role}", roles::destroy);
+        route.post("/permissions", permissions::store);
+
+        route.get("/users/roles", user_roles::index);
+        route.put("/users/{user}/roles", user_roles::update);
 
         route.get("/settings", async || Redirect::to("/settings/profile"));
         route.get("/settings/profile", settings::profile::edit);
