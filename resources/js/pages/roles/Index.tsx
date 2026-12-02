@@ -93,7 +93,7 @@ export default function RolesIndex({ roles }: Props) {
                           cell: ({ row }) => (
                               <div className="flex items-center justify-end gap-1">
                                   <Button asChild variant="ghost" size="sm">
-                                      <Link href={`/roles/${row.original.id}/edit`}>
+                                      <Link href={`/roles/${row.original.id}/edit`} prefetch>
                                           <Pencil />
                                           Edit
                                       </Link>
@@ -157,7 +157,7 @@ export default function RolesIndex({ roles }: Props) {
                     toolbar={
                         canManage ? (
                             <Button asChild size="sm">
-                                <Link href="/roles/create">
+                                <Link href="/roles/create" prefetch>
                                     <Plus />
                                     New role
                                 </Link>

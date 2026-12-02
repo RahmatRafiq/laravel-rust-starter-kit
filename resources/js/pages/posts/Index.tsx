@@ -105,7 +105,7 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                                 <>
                                     {post.can.update && (
                                         <Button asChild variant="ghost" size="sm">
-                                            <Link href={`/posts/${post.id}/edit`}>
+                                            <Link href={`/posts/${post.id}/edit`} prefetch>
                                                 <Pencil />
                                                 Edit
                                             </Link>
@@ -257,7 +257,7 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                     )}
                     toolbar={
                         <Button asChild size="sm">
-                            <Link href="/posts/create">
+                            <Link href="/posts/create" prefetch>
                                 <Plus />
                                 New post
                             </Link>
