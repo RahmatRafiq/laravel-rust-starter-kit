@@ -28,7 +28,9 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard", dashboard::show);
 
         route.get("/posts", posts::index);
+        route.get("/posts/create", posts::create);
         route.post("/posts", posts::store);
+        route.get("/posts/{post}/edit", posts::edit);
         route.patch("/posts/{post}", posts::update);
         route.delete("/posts/{post}", posts::destroy);
         route.post("/posts/{post}/restore", restored_posts::store);
