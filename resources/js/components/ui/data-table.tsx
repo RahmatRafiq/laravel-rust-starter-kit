@@ -1,28 +1,20 @@
+import { router } from '@inertiajs/react';
 import {
     type ColumnDef,
-    columnFilteringFeature,
+    type ColumnVisibilityState,
     columnVisibilityFeature,
     createExpandedRowModel,
-    createFilteredRowModel,
-    createPaginatedRowModel,
-    createSortedRowModel,
     type ExpandedState,
-    filterFn_includesString,
     functionalUpdate,
-    globalFilteringFeature,
     type PaginationState,
     type RowData,
     rowExpandingFeature,
     rowPaginationFeature,
     rowSortingFeature,
     type SortingState,
-    sortFn_alphanumeric,
-    sortFn_text,
-    type ColumnVisibilityState,
     tableFeatures,
     useTable,
 } from '@tanstack/react-table';
-import { router } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowUp,
@@ -49,19 +41,13 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { Paginator, TableQuery } from '@/types';
 
+// The server owns searching, sorting, and paging; the table only renders the current page.
 export const dataTableFeatures = tableFeatures({
     columnVisibilityFeature,
-    columnFilteringFeature,
-    globalFilteringFeature,
-    filteredRowModel: createFilteredRowModel(),
-    filterFns: { includesString: filterFn_includesString },
     rowSortingFeature,
-    sortedRowModel: createSortedRowModel(),
-    sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
     rowExpandingFeature,
     expandedRowModel: createExpandedRowModel(),
     rowPaginationFeature,
-    paginatedRowModel: createPaginatedRowModel(),
 });
 
 function visitWithQuery(changes: Record<string, string | number | null>) {
@@ -80,73 +66,55 @@ function visitWithQuery(changes: Record<string, string | number | null>) {
 export type DataTableColumnDef<TData extends RowData> = ColumnDef<typeof dataTableFeatures, TData>;
 
 interface DataTableProps<TData extends RowData> {
-    data: TData[];
+    paginator: Paginator<TData>;
+    query: TableQuery;
     columns: DataTableColumnDef<TData>[];
     searchPlaceholder?: string;
     emptyText?: string;
-    pageSize?: number;
     pageSizeOptions?: number[];
     initialColumnVisibility?: ColumnVisibilityState;
     showColumnToggle?: boolean;
     renderSubComponent?: (row: TData) => ReactNode;
     toolbar?: ReactNode;
-    /** Hand paging, sorting, and search to the server; `data` is then the current page only. */
-    server?: {
-        paginator: Paginator<TData>;
-        query: TableQuery;
-    };
 }
 
 export function DataTable<TData extends RowData>({
-    data,
+    paginator,
+    query,
     columns,
     searchPlaceholder = 'Search...',
     emptyText = 'No results found.',
-    pageSize = 10,
     pageSizeOptions = [10, 20, 50, 100],
     initialColumnVisibility = {},
     showColumnToggle = true,
     renderSubComponent,
     toolbar,
-    server,
 }: DataTableProps<TData>) {
-    const [globalFilter, setGlobalFilter] = useState(server?.query.search ?? '');
-    const [clientSorting, setClientSorting] = useState<SortingState>([]);
+    const [search, setSearch] = useState(query.search ?? '');
     const [expanded, setExpanded] = useState<ExpandedState>({});
     const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>(initialColumnVisibility);
-    const [clientPagination, setClientPagination] = useState<PaginationState>({
-        pageIndex: 0,
-        pageSize,
-    });
 
-    const sorting: SortingState = server
-        ? server.query.sort
-            ? [{ id: server.query.sort, desc: server.query.direction === 'desc' }]
-            : []
-        : clientSorting;
-    const pagination: PaginationState = server
-        ? { pageIndex: server.paginator.current_page - 1, pageSize: server.paginator.per_page }
-        : clientPagination;
+    const sorting: SortingState = query.sort ? [{ id: query.sort, desc: query.direction === 'desc' }] : [];
+    const pagination: PaginationState = { pageIndex: paginator.current_page - 1, pageSize: paginator.per_page };
 
     const visit = (changes: Record<string, string | number | null>) => {
         setExpanded({});
         visitWithQuery(changes);
     };
 
-    const isServer = server !== undefined;
-    const serverSearch = server?.query.search ?? '';
+    const appliedSearch = query.search ?? '';
     useEffect(() => {
-        if (!isServer || globalFilter === serverSearch) {
+        if (search === appliedSearch) {
             return;
         }
 
         const timeout = setTimeout(() => {
             setExpanded({});
-            visitWithQuery({ search: globalFilter, page: null });
+            visitWithQuery({ search, page: null });
         }, 300);
 
         return () => clearTimeout(timeout);
-    }, [isServer, globalFilter, serverSearch]);
+    }, [search, appliedSearch]);
 
     const tableColumns = useMemo<DataTableColumnDef<TData>[]>(() => {
         if (!renderSubComponent) {
@@ -157,7 +125,6 @@ export function DataTable<TData extends RowData>({
             id: 'expand',
             enableHiding: false,
             enableSorting: false,
-            enableGlobalFilter: false,
             header: ({ table }) => (
                 <button
                     type="button"
@@ -192,55 +159,33 @@ export function DataTable<TData extends RowData>({
 
     const table = useTable({
         features: dataTableFeatures,
-        data,
+        data: paginator.data,
         columns: tableColumns,
-        globalFilterFn: 'includesString',
-        getColumnCanGlobalFilter: (column) => column.id !== 'actions' && column.id !== 'expand',
         getRowCanExpand: () => Boolean(renderSubComponent),
-        paginateExpandedRows: false,
-        manualPagination: isServer,
-        manualSorting: isServer,
-        manualFiltering: isServer,
-        rowCount: server?.paginator.total,
+        manualPagination: true,
+        manualSorting: true,
+        rowCount: paginator.total,
         state: {
-            globalFilter,
             sorting,
             expanded,
             columnVisibility,
             pagination,
         },
-        onGlobalFilterChange: (updater) => {
-            setGlobalFilter(updater);
-            if (!isServer) {
-                setClientPagination((prev) => ({ ...prev, pageIndex: 0 }));
-            }
-        },
         onSortingChange: (updater) => {
-            const next = functionalUpdate(updater, sorting);
-            if (!isServer) {
-                setClientSorting(next);
-                return;
-            }
-
-            const [sort] = next;
+            const [sort] = functionalUpdate(updater, sorting);
             visit({ sort: sort?.id ?? null, direction: sort?.desc ? 'desc' : null, page: null });
         },
         onExpandedChange: setExpanded,
         onColumnVisibilityChange: setColumnVisibility,
         onPaginationChange: (updater) => {
             const next = functionalUpdate(updater, pagination);
-            if (!isServer) {
-                setClientPagination(next);
-                return;
-            }
-
             const resized = next.pageSize !== pagination.pageSize;
             visit({ page: resized || next.pageIndex === 0 ? null : next.pageIndex + 1, per_page: next.pageSize });
         },
     });
 
     const rows = table.getRowModel().rows;
-    const totalRows = server?.paginator.total ?? table.getFilteredRowModel().rows.length;
+    const totalRows = paginator.total;
     const pageCount = Math.max(1, table.getPageCount());
     const currentPage = table.state.pagination.pageIndex + 1;
     const currentPageSize = table.state.pagination.pageSize;
@@ -255,15 +200,15 @@ export function DataTable<TData extends RowData>({
                 <div className="relative w-full sm:w-80">
                     <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
                     <Input
-                        value={globalFilter}
-                        onChange={(event) => table.setGlobalFilter(event.target.value)}
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
                         placeholder={searchPlaceholder}
                         className="pr-8 pl-9"
                     />
-                    {globalFilter && (
+                    {search && (
                         <button
                             type="button"
-                            onClick={() => table.setGlobalFilter('')}
+                            onClick={() => setSearch('')}
                             className="absolute top-2 right-2 rounded-xs p-0.5 text-muted-foreground hover:text-foreground"
                             aria-label="Clear search"
                         >

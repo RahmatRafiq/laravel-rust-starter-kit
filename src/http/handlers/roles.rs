@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::http::table::TableQuery;
 use crate::models::{Permission, Role, RolePolicy, User};
 
 #[derive(Serialize)]
@@ -56,33 +57,39 @@ pub struct UpdateRole {
     permission_ids: Vec<i64>,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query<TableQuery>) -> laravel::Result<Page> {
     user.authorize(RolePolicy::view_any, ()).await?;
 
-    let roles = Role::query()
+    let mut query = Role::query();
+
+    if let Some(term) = table.search.as_deref() {
+        query = query.filter(
+            Role::name.contains(term)
+                | Role::description.contains(term)
+                | Role::permissions.exists_where(Permission::name.contains(term)),
+        );
+    }
+
+    if let Some(order) = table.order(&["name", "description"]) {
+        query = query.order_by(order);
+    }
+
+    let roles = query
         .with(Role::permissions)
         .with_count(Role::users)
         .order_by(Role::id.asc())
-        .get()
-        .await?;
+        .paginate(table.per_page)
+        .await?
+        .with_query_string()
+        .map(|role| RoleItem {
+            users_count: role.users.count(),
+            permissions: role.permissions.to_vec(),
+            id: role.id,
+            name: role.name,
+            description: role.description,
+        });
 
-    let roles: Vec<RoleItem> = roles
-        .into_iter()
-        .map(|role| {
-            let users_count = role.users.count();
-            let permissions = role.permissions.to_vec();
-
-            RoleItem {
-                id: role.id,
-                name: role.name,
-                description: role.description,
-                users_count,
-                permissions,
-            }
-        })
-        .collect();
-
-    Ok(inertia::render("roles/Index", props! { roles }))
+    Ok(inertia::render("roles/Index", props! { roles, table }))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {

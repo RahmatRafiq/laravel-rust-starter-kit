@@ -9,13 +9,14 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
-import type { RoleItem } from '@/types';
+import type { Paginator, RoleItem, TableQuery } from '@/types';
 
 interface Props {
-    roles: RoleItem[];
+    roles: Paginator<RoleItem>;
+    table: TableQuery;
 }
 
-export default function RolesIndex({ roles }: Props) {
+export default function RolesIndex({ roles, table }: Props) {
     const { auth } = usePage().props;
     const canManage = auth.permissions?.roles.manage ?? false;
     const [deletingRole, setDeletingRole] = useState<RoleItem | null>(null);
@@ -76,6 +77,7 @@ export default function RolesIndex({ roles }: Props) {
             {
                 accessorKey: 'users_count',
                 header: 'Users',
+                enableSorting: false,
                 cell: ({ row }) => (
                     <Badge variant="secondary">
                         {row.original.users_count} {row.original.users_count === 1 ? 'user' : 'users'}
@@ -89,7 +91,6 @@ export default function RolesIndex({ roles }: Props) {
                           header: '',
                           enableHiding: false,
                           enableSorting: false,
-                          enableGlobalFilter: false,
                           cell: ({ row }) => (
                               <div className="flex items-center justify-end gap-1">
                                   <Button asChild variant="ghost" size="sm">
@@ -132,7 +133,8 @@ export default function RolesIndex({ roles }: Props) {
                 <Separator />
 
                 <DataTable
-                    data={roles}
+                    paginator={roles}
+                    query={table}
                     columns={columns}
                     searchPlaceholder="Search roles, descriptions, or permissions..."
                     emptyText="No roles found."

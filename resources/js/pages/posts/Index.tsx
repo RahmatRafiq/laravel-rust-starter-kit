@@ -98,7 +98,6 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                 header: '',
                 enableHiding: false,
                 enableSorting: false,
-                enableGlobalFilter: false,
                 cell: ({ row }) => {
                     const post = row.original;
 
@@ -217,8 +216,8 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                 <Separator />
 
                 <DataTable
-                    data={posts.data}
-                    server={{ paginator: posts, query: table }}
+                    paginator={posts}
+                    query={table}
                     columns={columns}
                     searchPlaceholder="Search posts by title, category, author, or status..."
                     emptyText={

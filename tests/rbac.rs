@@ -379,3 +379,46 @@ async fn the_last_admin_cannot_lose_the_admin_role_or_delete_their_account(app: 
 
     Ok(())
 }
+
+#[laravel::test]
+async fn roles_index_paginates_and_searches_on_the_server(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    for index in 1..=12 {
+        create!(Role {
+            name: format!("role-{index:02}")
+        })
+        .await?;
+    }
+    let publishing = create!(Permission { name: "posts.publish" }).await?;
+    let publisher = create!(Role { name: "publisher" }).await?;
+    publisher.permissions().attach(&publishing).await?;
+
+    app.get("/roles")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("roles.data", 10)
+        .equals("roles.total", 14);
+
+    app.get("/roles?page=2")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("roles.data", 4);
+
+    app.get("/roles?search=publish")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("roles.data", 1)
+        .equals("roles.data.0.name", "publisher")
+        .equals("roles.data.0.permissions.0.name", "posts.publish");
+
+    app.get("/roles?sort=name&direction=desc")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("roles.data.0.name", "role-12");
+
+    Ok(())
+}

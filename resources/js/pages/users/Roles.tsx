@@ -159,7 +159,6 @@ export default function UserRoles({ users, roles, table }: Props) {
                 header: '',
                 enableHiding: false,
                 enableSorting: false,
-                enableGlobalFilter: false,
                 cell: ({ row }) => {
                     const user = row.original;
                     const dirty = hasChanges(user);
@@ -214,8 +213,8 @@ export default function UserRoles({ users, roles, table }: Props) {
                 <Separator />
 
                 <DataTable
-                    data={users.data}
-                    server={{ paginator: users, query: table }}
+                    paginator={users}
+                    query={table}
                     columns={columns}
                     searchPlaceholder="Search users by name, email, or role..."
                     emptyText="No users found."
