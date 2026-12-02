@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { AppearanceToggle } from '@/components/AppearanceToggle';
 import { Button } from '@/components/ui/button';
 
 import laravel from '../../images/laravel.svg';
@@ -16,10 +17,11 @@ export default function Welcome({ laravelVersion }: Props) {
     const { auth } = usePage().props;
 
     return (
-        <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-white text-[#706f6c]">
+        <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-background text-muted-foreground">
             <Terrain />
 
             <header className="absolute inset-x-0 top-0 z-10 flex items-center justify-end gap-3 p-6">
+                <AppearanceToggle />
                 {auth.user ? (
                     <Button asChild variant="outline" size="sm">
                         <Link href="/dashboard" prefetch>
@@ -47,13 +49,13 @@ export default function Welcome({ laravelVersion }: Props) {
                     src={laravel}
                     alt="Laravel"
                     title={`Laravel for Rust v${laravelVersion}`}
-                    className="h-6 w-auto opacity-65"
+                    className="h-6 w-auto opacity-65 dark:invert"
                 />
                 <a
                     href={docs}
                     target="_blank"
                     rel="noreferrer"
-                    className="font-medium text-zinc-500 underline decoration-zinc-500/30 underline-offset-4 transition hover:decoration-zinc-500 text-[11px]"
+                    className="font-medium text-muted-foreground underline decoration-muted-foreground/30 underline-offset-4 transition hover:decoration-muted-foreground text-[11px]"
                 >
                     Documentation
                 </a>

@@ -52,6 +52,8 @@ pub fn routes(route: &mut Router) {
         route.get("/settings/password", settings::password::edit);
         route.put("/settings/password", settings::password::update);
 
+        route.get("/settings/appearance", settings::appearance::edit);
+
         route.post("/logout", sessions::destroy);
     });
 

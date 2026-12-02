@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { KeyRound, User } from 'lucide-react';
+import { KeyRound, SunMoon, User } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Separator } from '@/components/ui/separator';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 const settingsNav = [
     { label: 'Profile', href: '/settings/profile', icon: User },
     { label: 'Password', href: '/settings/password', icon: KeyRound },
+    { label: 'Appearance', href: '/settings/appearance', icon: SunMoon },
 ];
 
 export default function SettingsLayout({ title, children }: { title: string; children: ReactNode }) {

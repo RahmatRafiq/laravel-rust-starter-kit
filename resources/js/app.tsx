@@ -1,6 +1,10 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 
+import { initializeTheme } from './hooks/use-appearance';
+
+initializeTheme();
+
 void createInertiaApp({
     serverHead: true,
     progress: {

@@ -7,7 +7,7 @@ export function AppLogo({ className = '' }: { className?: string }) {
 
     return (
         <span className={`inline-flex items-center gap-2.5 ${className}`}>
-            <img src={laravel} alt={name} className="h-6 w-auto" />
+            <img src={laravel} alt={name} className="h-6 w-auto dark:invert" />
         </span>
     );
 }

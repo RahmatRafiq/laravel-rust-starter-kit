@@ -7,6 +7,22 @@ async fn guests_cannot_access_settings_pages(app: Application) {
     app.get("/settings/profile").await.assert_redirect_to("/login");
 
     app.get("/settings/password").await.assert_redirect_to("/login");
+
+    app.get("/settings/appearance").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn users_can_view_appearance_settings(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.get("/settings/appearance")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("settings/Appearance");
+
+    Ok(())
 }
 
 #[laravel::test]

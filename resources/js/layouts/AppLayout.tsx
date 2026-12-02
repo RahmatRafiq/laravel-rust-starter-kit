@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { AppearanceToggle } from '@/components/AppearanceToggle';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -166,31 +167,34 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                     </nav>
 
                     {user && (
-                        <div className="p-2.5">
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        className={cn(
-                                            'h-auto w-full justify-between px-2 py-2',
-                                            collapsed && 'justify-center px-0',
-                                        )}
-                                    >
-                                        <span className="flex min-w-0 items-center gap-2.5">
-                                            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-                                                {initials}
+                        <div className={cn('flex items-center gap-1 p-2.5', collapsed && 'flex-col')}>
+                            <div className="min-w-0 flex-1">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            className={cn(
+                                                'h-auto w-full justify-between px-2 py-2',
+                                                collapsed && 'justify-center px-0',
+                                            )}
+                                        >
+                                            <span className="flex min-w-0 items-center gap-2.5">
+                                                <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                                                    {initials}
+                                                </span>
+                                                {!collapsed && (
+                                                    <span className="truncate text-sm font-medium">{user.name}</span>
+                                                )}
                                             </span>
                                             {!collapsed && (
-                                                <span className="truncate text-sm font-medium">{user.name}</span>
+                                                <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
                                             )}
-                                        </span>
-                                        {!collapsed && (
-                                            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-                                        )}
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <UserMenuContent user={user} side="top" align="start" />
-                            </DropdownMenu>
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <UserMenuContent user={user} side="top" align="start" />
+                                </DropdownMenu>
+                            </div>
+                            <AppearanceToggle align="start" />
                         </div>
                     )}
                 </aside>
@@ -214,19 +218,22 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
                         </Link>
                     </div>
 
-                    {user && (
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" className="gap-2 px-2">
-                                    <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
-                                        {initials}
-                                    </span>
-                                    <span className="hidden text-sm font-medium sm:inline">{user.name}</span>
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <UserMenuContent user={user} side="bottom" align="end" />
-                        </DropdownMenu>
-                    )}
+                    <div className="flex items-center gap-1">
+                        <AppearanceToggle />
+                        {user && (
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="gap-2 px-2">
+                                        <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">
+                                            {initials}
+                                        </span>
+                                        <span className="hidden text-sm font-medium sm:inline">{user.name}</span>
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <UserMenuContent user={user} side="bottom" align="end" />
+                            </DropdownMenu>
+                        )}
+                    </div>
                 </header>
 
                 {mobileOpen && (
