@@ -11,6 +11,10 @@ This starter kit builds on the official Laravel for Rust skeleton with an Inerti
 - **Posts demo** — CRUD for posts (soft delete, restore, permanent delete) and categories, grouped under one section with its own sub-navigation.
 - **UI** — shadcn/ui components, toast notifications, confirm dialogs, and a reusable `DataTable` with server-side pagination, search, and sorting.
 
+![Welcome page](.github/screenshots/welcome.webp)
+
+![Users table with inline role assignment](.github/screenshots/users.webp)
+
 ### Getting Started
 
 ```bash
