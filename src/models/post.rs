@@ -29,6 +29,70 @@ impl Post {
     }
 }
 
+/// A user's post permissions, loaded once so listing many posts doesn't
+/// re-query roles for every row.
+pub struct PostAccess {
+    user_id: i64,
+    manages: bool,
+    force_deletes: bool,
+}
+
+impl PostAccess {
+    pub async fn for_user(user: &User) -> laravel::Result<Self> {
+        let admin = user.is_admin().await?;
+
+        Ok(Self {
+            user_id: user.id,
+            manages: admin || user.has_permission("posts.manage").await?,
+            force_deletes: admin || user.has_permission("posts.force_delete").await?,
+        })
+    }
+
+    fn owns_or_manages(&self, post: &Post) -> bool {
+        self.user_id == post.user_id || self.manages
+    }
+
+    pub fn update(&self, post: &Post) -> Access {
+        if post.is_trashed() {
+            Access::deny("Restore a trashed post before editing it.")
+        } else if self.owns_or_manages(post) {
+            Access::allow()
+        } else {
+            Access::deny("You do not own this post.")
+        }
+    }
+
+    pub fn delete(&self, post: &Post) -> Access {
+        if post.is_trashed() {
+            Access::deny("This post is already in trash.")
+        } else if self.owns_or_manages(post) {
+            Access::allow()
+        } else {
+            Access::deny("You are not authorized to delete this post.")
+        }
+    }
+
+    pub fn restore(&self, post: &Post) -> Access {
+        if !post.is_trashed() {
+            Access::deny("Only trashed posts can be restored.")
+        } else if self.owns_or_manages(post) {
+            Access::allow()
+        } else {
+            Access::deny("You are not authorized to restore this post.")
+        }
+    }
+
+    pub fn force_delete(&self, post: &Post) -> Access {
+        if !post.is_trashed() {
+            Access::deny("Move the post to trash before permanently deleting it.")
+        } else if self.force_deletes {
+            Access::allow()
+        } else {
+            Access::deny("Only administrators may permanently delete posts.")
+        }
+    }
+}
+
 pub struct PostPolicy;
 
 #[policy]
@@ -42,57 +106,19 @@ impl PostPolicy {
     }
 
     pub async fn update(user: &User, post: &Post) -> laravel::Result<Access> {
-        if post.is_trashed() {
-            return Ok(Access::deny("Restore a trashed post before editing it."));
-        }
-
-        if Self::owns_or_manages(user, post).await? {
-            Ok(Access::allow())
-        } else {
-            Ok(Access::deny("You do not own this post."))
-        }
+        Ok(PostAccess::for_user(user).await?.update(post))
     }
 
     pub async fn delete(user: &User, post: &Post) -> laravel::Result<Access> {
-        if post.is_trashed() {
-            return Ok(Access::deny("This post is already in trash."));
-        }
-
-        if Self::owns_or_manages(user, post).await? {
-            Ok(Access::allow())
-        } else {
-            Ok(Access::deny("You are not authorized to delete this post."))
-        }
+        Ok(PostAccess::for_user(user).await?.delete(post))
     }
 
     pub async fn restore(user: &User, post: &Post) -> laravel::Result<Access> {
-        if !post.is_trashed() {
-            return Ok(Access::deny("Only trashed posts can be restored."));
-        }
-
-        if Self::owns_or_manages(user, post).await? {
-            Ok(Access::allow())
-        } else {
-            Ok(Access::deny("You are not authorized to restore this post."))
-        }
+        Ok(PostAccess::for_user(user).await?.restore(post))
     }
 
     pub async fn force_delete(user: &User, post: &Post) -> laravel::Result<Access> {
-        if !post.is_trashed() {
-            return Ok(Access::deny("Move the post to trash before permanently deleting it."));
-        }
-
-        if user.is_admin().await? || user.has_permission("posts.force_delete").await? {
-            Ok(Access::allow())
-        } else {
-            Ok(Access::deny("Only administrators may permanently delete posts."))
-        }
-    }
-}
-
-impl PostPolicy {
-    async fn owns_or_manages(user: &User, post: &Post) -> laravel::Result<bool> {
-        Ok(user.id == post.user_id || user.is_admin().await? || user.has_permission("posts.manage").await?)
+        Ok(PostAccess::for_user(user).await?.force_delete(post))
     }
 }
 

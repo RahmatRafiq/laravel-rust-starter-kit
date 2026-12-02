@@ -29,5 +29,19 @@ export interface SharedData {
     [key: string]: unknown;
 }
 
+export interface Paginator<T> {
+    data: T[];
+    current_page: number;
+    per_page: number;
+    total: number;
+}
+
+export interface TableQuery {
+    search: string | null;
+    sort: string | null;
+    direction: 'asc' | 'desc';
+    per_page: number;
+}
+
 export type * from './posts';
 export type * from './roles';

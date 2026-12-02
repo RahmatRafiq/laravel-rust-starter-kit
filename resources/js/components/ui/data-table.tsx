@@ -8,6 +8,7 @@ import {
     createSortedRowModel,
     type ExpandedState,
     filterFn_includesString,
+    functionalUpdate,
     globalFilteringFeature,
     type PaginationState,
     type RowData,
@@ -21,6 +22,7 @@ import {
     tableFeatures,
     useTable,
 } from '@tanstack/react-table';
+import { router } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowUp,
@@ -34,7 +36,7 @@ import {
     SlidersHorizontal,
     X,
 } from 'lucide-react';
-import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -45,6 +47,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import type { Paginator, TableQuery } from '@/types';
 
 export const dataTableFeatures = tableFeatures({
     columnVisibilityFeature,
@@ -61,6 +64,19 @@ export const dataTableFeatures = tableFeatures({
     paginatedRowModel: createPaginatedRowModel(),
 });
 
+function visitWithQuery(changes: Record<string, string | number | null>) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(changes)) {
+        if (value === null || value === '') {
+            url.searchParams.delete(key);
+        } else {
+            url.searchParams.set(key, String(value));
+        }
+    }
+
+    router.get(url.pathname + url.search, {}, { preserveState: true, preserveScroll: true, replace: true });
+}
+
 export type DataTableColumnDef<TData extends RowData> = ColumnDef<typeof dataTableFeatures, TData>;
 
 interface DataTableProps<TData extends RowData> {
@@ -74,6 +90,11 @@ interface DataTableProps<TData extends RowData> {
     showColumnToggle?: boolean;
     renderSubComponent?: (row: TData) => ReactNode;
     toolbar?: ReactNode;
+    /** Hand paging, sorting, and search to the server; `data` is then the current page only. */
+    server?: {
+        paginator: Paginator<TData>;
+        query: TableQuery;
+    };
 }
 
 export function DataTable<TData extends RowData>({
@@ -82,20 +103,50 @@ export function DataTable<TData extends RowData>({
     searchPlaceholder = 'Search...',
     emptyText = 'No results found.',
     pageSize = 10,
-    pageSizeOptions = [10, 20, 50],
+    pageSizeOptions = [10, 20, 50, 100],
     initialColumnVisibility = {},
     showColumnToggle = true,
     renderSubComponent,
     toolbar,
+    server,
 }: DataTableProps<TData>) {
-    const [globalFilter, setGlobalFilter] = useState('');
-    const [sorting, setSorting] = useState<SortingState>([]);
+    const [globalFilter, setGlobalFilter] = useState(server?.query.search ?? '');
+    const [clientSorting, setClientSorting] = useState<SortingState>([]);
     const [expanded, setExpanded] = useState<ExpandedState>({});
     const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>(initialColumnVisibility);
-    const [pagination, setPagination] = useState<PaginationState>({
+    const [clientPagination, setClientPagination] = useState<PaginationState>({
         pageIndex: 0,
         pageSize,
     });
+
+    const sorting: SortingState = server
+        ? server.query.sort
+            ? [{ id: server.query.sort, desc: server.query.direction === 'desc' }]
+            : []
+        : clientSorting;
+    const pagination: PaginationState = server
+        ? { pageIndex: server.paginator.current_page - 1, pageSize: server.paginator.per_page }
+        : clientPagination;
+
+    const visit = (changes: Record<string, string | number | null>) => {
+        setExpanded({});
+        visitWithQuery(changes);
+    };
+
+    const isServer = server !== undefined;
+    const serverSearch = server?.query.search ?? '';
+    useEffect(() => {
+        if (!isServer || globalFilter === serverSearch) {
+            return;
+        }
+
+        const timeout = setTimeout(() => {
+            setExpanded({});
+            visitWithQuery({ search: globalFilter, page: null });
+        }, 300);
+
+        return () => clearTimeout(timeout);
+    }, [isServer, globalFilter, serverSearch]);
 
     const tableColumns = useMemo<DataTableColumnDef<TData>[]>(() => {
         if (!renderSubComponent) {
@@ -147,6 +198,10 @@ export function DataTable<TData extends RowData>({
         getColumnCanGlobalFilter: (column) => column.id !== 'actions' && column.id !== 'expand',
         getRowCanExpand: () => Boolean(renderSubComponent),
         paginateExpandedRows: false,
+        manualPagination: isServer,
+        manualSorting: isServer,
+        manualFiltering: isServer,
+        rowCount: server?.paginator.total,
         state: {
             globalFilter,
             sorting,
@@ -156,16 +211,36 @@ export function DataTable<TData extends RowData>({
         },
         onGlobalFilterChange: (updater) => {
             setGlobalFilter(updater);
-            setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+            if (!isServer) {
+                setClientPagination((prev) => ({ ...prev, pageIndex: 0 }));
+            }
         },
-        onSortingChange: setSorting,
+        onSortingChange: (updater) => {
+            const next = functionalUpdate(updater, sorting);
+            if (!isServer) {
+                setClientSorting(next);
+                return;
+            }
+
+            const [sort] = next;
+            visit({ sort: sort?.id ?? null, direction: sort?.desc ? 'desc' : null, page: null });
+        },
         onExpandedChange: setExpanded,
         onColumnVisibilityChange: setColumnVisibility,
-        onPaginationChange: setPagination,
+        onPaginationChange: (updater) => {
+            const next = functionalUpdate(updater, pagination);
+            if (!isServer) {
+                setClientPagination(next);
+                return;
+            }
+
+            const resized = next.pageSize !== pagination.pageSize;
+            visit({ page: resized || next.pageIndex === 0 ? null : next.pageIndex + 1, per_page: next.pageSize });
+        },
     });
 
     const rows = table.getRowModel().rows;
-    const totalRows = table.getFilteredRowModel().rows.length;
+    const totalRows = server?.paginator.total ?? table.getFilteredRowModel().rows.length;
     const pageCount = Math.max(1, table.getPageCount());
     const currentPage = table.state.pagination.pageIndex + 1;
     const currentPageSize = table.state.pagination.pageSize;

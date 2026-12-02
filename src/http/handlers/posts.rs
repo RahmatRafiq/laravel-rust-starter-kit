@@ -5,7 +5,8 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Category, Post, PostPolicy, User};
+use crate::http::table::TableQuery;
+use crate::models::{Category, Post, PostAccess, PostPolicy, User};
 
 #[derive(Deserialize, Serialize, Enum, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -107,34 +108,46 @@ pub struct UpdatePost {
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(filters): Query<PostFilters>,
+    Query(table): Query<TableQuery>,
 ) -> laravel::Result<Page> {
     user.authorize(PostPolicy::view_any, ()).await?;
 
     let active_count = Post::query().filter(Post::deleted_at.is_null()).count().await?;
     let trashed_count = Post::query().filter(Post::deleted_at.is_not_null()).count().await?;
 
-    let query = match filters.view {
+    let mut query = match filters.view {
         PostView::Active => Post::query().filter(Post::deleted_at.is_null()),
         PostView::Trashed => Post::query().filter(Post::deleted_at.is_not_null()),
         PostView::All => Post::query(),
     };
 
-    let raw_posts = query
+    if let Some(term) = table.search.as_deref() {
+        query = query.filter(
+            Post::title.contains(term)
+                | Post::body.contains(term)
+                | Post::user.exists_where(User::name.contains(term))
+                | Post::category.exists_where(Category::name.contains(term)),
+        );
+    }
+
+    if let Some(order) = table.order(&["title", "published", "created_at"]) {
+        query = query.order_by(order);
+    }
+
+    let access = PostAccess::for_user(&user).await?;
+    let posts = query
         .with((Post::user, Post::category))
         .order_by(Post::id.desc())
-        .get()
-        .await?;
-
-    let mut posts = Vec::with_capacity(raw_posts.len());
-    for post in raw_posts {
-        let can = PostAbilities {
-            update: user.can(PostPolicy::update, &post).await?,
-            delete: user.can(PostPolicy::delete, &post).await?,
-            restore: user.can(PostPolicy::restore, &post).await?,
-            force_delete: user.can(PostPolicy::force_delete, &post).await?,
-        };
-
-        posts.push(PostRow {
+        .paginate(table.per_page)
+        .await?
+        .with_query_string()
+        .map(|post| PostRow {
+            can: PostAbilities {
+                update: access.update(&post).allowed(),
+                delete: access.delete(&post).allowed(),
+                restore: access.restore(&post).allowed(),
+                force_delete: access.force_delete(&post).allowed(),
+            },
             id: post.id,
             title: post.title,
             body: post.body,
@@ -151,9 +164,7 @@ pub async fn index(
                 id: category.id,
                 name: category.name.clone(),
             }),
-            can,
         });
-    }
 
     let counts = PostCounts {
         active: active_count,
@@ -161,7 +172,7 @@ pub async fn index(
         all: active_count + trashed_count,
     };
 
-    Ok(inertia::render("posts/Index", props! { posts, filters, counts }))
+    Ok(inertia::render("posts/Index", props! { posts, filters, table, counts }))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {

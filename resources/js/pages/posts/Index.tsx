@@ -10,17 +10,18 @@ import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
 import { cn } from '@/lib/utils';
-import type { PostCounts, PostRow, PostView } from '@/types';
+import type { Paginator, PostCounts, PostRow, PostView, TableQuery } from '@/types';
 
 interface Props {
-    posts: PostRow[];
+    posts: Paginator<PostRow>;
     filters: {
         view: PostView;
     };
+    table: TableQuery;
     counts: PostCounts;
 }
 
-export default function PostsIndex({ posts, filters, counts }: Props) {
+export default function PostsIndex({ posts, filters, table, counts }: Props) {
     const [deletingPost, setDeletingPost] = useState<PostRow | null>(null);
     const [deleting, setDeleting] = useState(false);
 
@@ -62,6 +63,7 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                 id: 'category',
                 accessorFn: (row) => row.category?.name ?? 'Uncategorized',
                 header: 'Category',
+                enableSorting: false,
                 cell: ({ row }) =>
                     row.original.category ? (
                         <Badge variant="outline">{row.original.category.name}</Badge>
@@ -73,10 +75,11 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                 id: 'author',
                 accessorFn: (row) => row.author.name,
                 header: 'Author',
+                enableSorting: false,
                 cell: ({ row }) => <span className="text-sm text-foreground">{row.original.author.name}</span>,
             },
             {
-                id: 'status',
+                id: 'published',
                 accessorFn: (row) => (row.deleted_at ? 'Trashed' : row.published ? 'Published' : 'Draft'),
                 header: 'Status',
                 cell: ({ row }) => {
@@ -214,7 +217,8 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                 <Separator />
 
                 <DataTable
-                    data={posts}
+                    data={posts.data}
+                    server={{ paginator: posts, query: table }}
                     columns={columns}
                     searchPlaceholder="Search posts by title, category, author, or status..."
                     emptyText={

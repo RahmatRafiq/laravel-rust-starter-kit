@@ -24,8 +24,8 @@ async fn posts_index_filters_active_trashed_and_all_views(app: Application) -> l
         .equals("counts.active", 1)
         .equals("counts.trashed", 1)
         .equals("counts.all", 2)
-        .has_count("posts", 1)
-        .equals("posts.0.id", active.id);
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", active.id);
 
     app.get("/posts?view=trashed")
         .acting_as(&user)
@@ -33,8 +33,8 @@ async fn posts_index_filters_active_trashed_and_all_views(app: Application) -> l
         .assert_ok()
         .assert_inertia()
         .equals("filters.view", "trashed")
-        .has_count("posts", 1)
-        .equals("posts.0.id", trashed.id);
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", trashed.id);
 
     app.get("/posts?view=all")
         .acting_as(&user)
@@ -42,7 +42,59 @@ async fn posts_index_filters_active_trashed_and_all_views(app: Application) -> l
         .assert_ok()
         .assert_inertia()
         .equals("filters.view", "all")
-        .has_count("posts", 2);
+        .has_count("posts.data", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn posts_index_paginates_searches_and_sorts_on_the_server(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    for index in 1..=25 {
+        create!(Post::factory() { user: &user, title: format!("Post {index:02}") }).await?;
+    }
+    let needle = create!(Post::factory() { user: &user, title: "Rust Pagination Guide" }).await?;
+
+    app.get("/posts")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .has_count("posts.data", 10)
+        .equals("posts.total", 26)
+        .equals("posts.per_page", 10)
+        .equals("table.per_page", 10);
+
+    app.get("/posts?per_page=20&page=2")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .has_count("posts.data", 6)
+        .equals("posts.current_page", 2);
+
+    app.get("/posts?per_page=500")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("posts.per_page", 10);
+
+    app.get("/posts?search=pagination")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", needle.id);
+
+    app.get("/posts?sort=title&direction=asc")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("posts.data.0.title", "Post 01");
+
+    app.get("/posts?sort=body;drop&direction=asc")
+        .acting_as(&user)
+        .await
+        .assert_inertia()
+        .equals("posts.data.0.id", needle.id);
 
     Ok(())
 }

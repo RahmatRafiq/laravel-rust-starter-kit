@@ -6,6 +6,6 @@ mod user;
 
 pub use category::{Category, CategoryFactory, CategoryPolicy};
 pub use permission::{Permission, PermissionFactory};
-pub use post::{Post, PostFactory, PostPolicy};
+pub use post::{Post, PostAccess, PostFactory, PostPolicy};
 pub use role::{Role, RoleFactory, RolePolicy};
 pub use user::{User, UserFactory, UserPolicy};

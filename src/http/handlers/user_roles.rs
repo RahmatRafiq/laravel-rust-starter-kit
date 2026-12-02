@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::http::table::TableQuery;
 use crate::models::{Permission, Role, User, UserPolicy};
 
 #[derive(Serialize)]
@@ -29,13 +30,29 @@ pub struct UpdateUserRoles {
     role_ids: Vec<i64>,
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query<TableQuery>) -> laravel::Result<Page> {
     user.authorize(UserPolicy::manage_roles, ()).await?;
 
-    let users = User::query().with(User::roles).order_by(User::id.asc()).get().await?;
+    let mut query = User::query();
 
-    let users: Vec<UserWithRoles> = users
-        .into_iter()
+    if let Some(term) = table.search.as_deref() {
+        query = query.filter(
+            User::name.contains(term)
+                | User::email.contains(term)
+                | User::roles.exists_where(Role::name.contains(term)),
+        );
+    }
+
+    if let Some(order) = table.order(&["name", "email"]) {
+        query = query.order_by(order);
+    }
+
+    let users = query
+        .with(User::roles)
+        .order_by(User::id.asc())
+        .paginate(table.per_page)
+        .await?
+        .with_query_string()
         .map(|item| UserWithRoles {
             id: item.id,
             name: item.name,
@@ -49,8 +66,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                     description: role.description.clone(),
                 })
                 .collect(),
-        })
-        .collect();
+        });
 
     let roles: Vec<RoleOption> = Role::query()
         .order_by(Role::name.asc())
@@ -64,7 +80,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
-    Ok(inertia::render("users/Roles", props! { users, roles }))
+    Ok(inertia::render("users/Roles", props! { users, roles, table }))
 }
 
 pub async fn update(

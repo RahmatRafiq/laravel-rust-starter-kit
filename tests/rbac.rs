@@ -218,7 +218,16 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
         .await
         .assert_ok()
         .assert_inertia()
-        .component("users/Roles");
+        .component("users/Roles")
+        .has_count("users.data", 2)
+        .equals("users.total", 2);
+
+    app.get(format!("/users/roles?search={}", target.email))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("users.data", 1)
+        .equals("users.data.0.id", target.id);
 
     app.post("/roles")
         .acting_as(&admin)

@@ -1,7 +1,7 @@
-import { toast } from 'sonner';
 import { router } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
 import { DetailGrid } from '@/components/DetailGrid';
 import { Badge } from '@/components/ui/badge';
@@ -11,14 +11,15 @@ import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
 import { inlineCreate } from '@/lib/inline-create';
-import type { RoleOption, UserWithRoles } from '@/types';
+import type { Paginator, RoleOption, TableQuery, UserWithRoles } from '@/types';
 
 interface Props {
-    users: UserWithRoles[];
+    users: Paginator<UserWithRoles>;
     roles: RoleOption[];
+    table: TableQuery;
 }
 
-export default function UserRoles({ users, roles }: Props) {
+export default function UserRoles({ users, roles, table }: Props) {
     const [pendingRoles, setPendingRoles] = useState<Record<number, number[]>>({});
     const [savingUserId, setSavingUserId] = useState<number | null>(null);
 
@@ -213,7 +214,8 @@ export default function UserRoles({ users, roles }: Props) {
                 <Separator />
 
                 <DataTable
-                    data={users}
+                    data={users.data}
+                    server={{ paginator: users, query: table }}
                     columns={columns}
                     searchPlaceholder="Search users by name, email, or role..."
                     emptyText="No users found."
