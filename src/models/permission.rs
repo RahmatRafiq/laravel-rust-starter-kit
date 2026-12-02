@@ -1,0 +1,28 @@
+use laravel::model::{BelongsToMany, Faker, IntoCreate, create, factory, model};
+use laravel::time::Timestamp;
+
+use crate::models::Role;
+
+#[model]
+pub struct Permission {
+    pub id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to_many]
+    pub roles: BelongsToMany<Role>,
+}
+
+#[factory(Permission)]
+pub struct PermissionFactory;
+
+impl PermissionFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Permission> {
+        create!(Permission {
+            name: format!("permission.{}", fake.unique().word().to_lowercase()),
+            description: Some(fake.sentence()),
+        })
+    }
+}

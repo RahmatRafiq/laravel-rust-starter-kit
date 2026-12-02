@@ -7,10 +7,23 @@ export interface User {
     updated_at: string;
 }
 
+export interface AuthPermissions {
+    roles: {
+        view: boolean;
+        manage: boolean;
+    };
+    users: {
+        manage_roles: boolean;
+    };
+    list: string[];
+}
+
 export interface SharedData {
     name: string;
     auth: {
         user: User | null;
+        roles: string[];
+        permissions: AuthPermissions;
     };
     status: string | null;
     [key: string]: unknown;
