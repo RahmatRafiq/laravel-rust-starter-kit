@@ -4,6 +4,7 @@ use laravel::inertia::{self, Inertia, Page};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
+use laravel::validation::invalid;
 
 use crate::models::User;
 
@@ -56,6 +57,10 @@ pub async fn destroy(
     inertia: Inertia,
     Valid(_form): Valid<DeleteAccount>,
 ) -> laravel::Result<Redirect> {
+    if user.is_last_admin().await? {
+        invalid!(password => "You are the last administrator. Assign another administrator before deleting your account.");
+    }
+
     auth.logout().await?;
     user.delete().await?;
     inertia.clear_history();

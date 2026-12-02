@@ -1,9 +1,10 @@
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::models::{Role, User, UserPolicy};
+use crate::models::{Permission, Role, User, UserPolicy};
 
 #[derive(Serialize)]
 struct RoleOption {
@@ -66,7 +67,47 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     Ok(inertia::render("users/Roles", props! { users, roles }))
 }
 
-pub async fn update(target: User, Valid(form): Valid<UpdateUserRoles>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    target: User,
+    Valid(form): Valid<UpdateUserRoles>,
+) -> laravel::Result<Redirect> {
+    let current = target.roles().get().await?;
+    let requested = Role::query()
+        .filter(Role::id.is_in(form.role_ids.iter().copied()))
+        .get()
+        .await?;
+
+    let added: Vec<&Role> = requested
+        .iter()
+        .filter(|role| !current.iter().any(|held| held.id == role.id))
+        .collect();
+    let removes_admin = current
+        .iter()
+        .any(|role| role.is_admin() && !requested.iter().any(|kept| kept.id == role.id));
+    let adds_admin = added.iter().any(|role| role.is_admin());
+
+    if (adds_admin || removes_admin) && !user.is_admin().await? {
+        invalid!(role_ids => "Only administrators may grant or revoke the admin role.");
+    }
+
+    if removes_admin && target.is_last_admin().await? {
+        invalid!(role_ids => "At least one administrator is required.");
+    }
+
+    let added_ids: Vec<i64> = added.iter().map(|role| role.id).collect();
+    let granted: Vec<i64> = Permission::query()
+        .has_where(Permission::roles, Role::id.is_in(added_ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|permission| permission.id)
+        .collect();
+
+    if !user.holds_permissions(&granted).await? {
+        invalid!(role_ids => "You cannot assign roles with permissions you do not hold yourself.");
+    }
+
     target.roles().sync(&form.role_ids).await?;
 
     inertia::flash("toast", "User roles updated.")?;

@@ -18,6 +18,14 @@ pub struct Role {
     pub users: BelongsToMany<User>,
 }
 
+impl Role {
+    pub const ADMIN: &str = "admin";
+
+    pub fn is_admin(&self) -> bool {
+        self.name == Self::ADMIN
+    }
+}
+
 pub struct RolePolicy;
 
 #[policy]
@@ -32,8 +40,16 @@ impl RolePolicy {
         Self::can_manage(user).await
     }
 
-    pub async fn update(user: &User, _role: &Role) -> laravel::Result<bool> {
-        Self::can_manage(user).await
+    pub async fn update(user: &User, role: &Role) -> laravel::Result<Access> {
+        if !Self::can_manage(user).await? {
+            return Ok(Access::deny("You are not authorized to update roles."));
+        }
+
+        if role.is_admin() && !user.is_admin().await? {
+            return Ok(Access::deny("Only administrators may modify the admin role."));
+        }
+
+        Ok(Access::allow())
     }
 
     pub async fn delete(user: &User, role: &Role) -> laravel::Result<Access> {
@@ -41,7 +57,7 @@ impl RolePolicy {
             return Ok(Access::deny("You are not authorized to delete roles."));
         }
 
-        if role.name == "admin" {
+        if role.is_admin() {
             return Ok(Access::deny("The admin role cannot be deleted."));
         }
 

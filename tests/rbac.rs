@@ -249,3 +249,124 @@ async fn admins_can_assign_and_sync_user_roles(app: Application) -> laravel::Res
 
     Ok(())
 }
+
+#[laravel::test]
+async fn delegated_role_managers_cannot_escalate_their_own_privileges(app: Application) -> laravel::Result<()> {
+    User::factory().admin().create().await?;
+    let admin_role = Role::first_where(Role::name.eq("admin"))
+        .await?
+        .expect("admin role exists");
+
+    let manage_roles = create!(Permission { name: "roles.manage" }).await?;
+    let manage_users = create!(Permission {
+        name: "users.manage_roles"
+    })
+    .await?;
+    let force_delete = create!(Permission {
+        name: "posts.force_delete"
+    })
+    .await?;
+
+    let manager_role = create!(Role { name: "manager" }).await?;
+    manager_role
+        .permissions()
+        .sync(&[manage_roles.id, manage_users.id])
+        .await?;
+    let purger_role = create!(Role { name: "purger" }).await?;
+    purger_role.permissions().attach(&force_delete).await?;
+
+    let manager = User::factory().create().await?;
+    manager.roles().attach(&manager_role).await?;
+
+    app.put(format!("/users/{}/roles", manager.id))
+        .acting_as(&manager)
+        .json(json!({ "role_ids": [manager_role.id, admin_role.id] }))
+        .await
+        .assert_invalid(&["role_ids"]);
+
+    app.put(format!("/users/{}/roles", manager.id))
+        .acting_as(&manager)
+        .json(json!({ "role_ids": [manager_role.id, purger_role.id] }))
+        .await
+        .assert_invalid(&["role_ids"]);
+
+    app.patch(format!("/roles/{}", manager_role.id))
+        .acting_as(&manager)
+        .json(json!({
+            "name": "manager",
+            "permission_ids": [manage_roles.id, manage_users.id, force_delete.id],
+        }))
+        .await
+        .assert_invalid(&["permission_ids"]);
+
+    app.post("/roles")
+        .acting_as(&manager)
+        .json(json!({ "name": "sneaky", "permission_ids": [force_delete.id] }))
+        .await
+        .assert_invalid(&["permission_ids"]);
+
+    app.get(format!("/roles/{}/edit", admin_role.id))
+        .acting_as(&manager)
+        .await
+        .assert_forbidden();
+    app.patch(format!("/roles/{}", admin_role.id))
+        .acting_as(&manager)
+        .json(json!({ "name": "admin", "permission_ids": [] }))
+        .await
+        .assert_forbidden();
+
+    assert!(!manager.is_admin().await?);
+    assert!(!manager.has_permission("posts.force_delete").await?);
+
+    app.post("/roles")
+        .acting_as(&manager)
+        .json(json!({ "name": "deputy", "permission_ids": [manage_roles.id] }))
+        .await
+        .assert_redirect_to("/roles");
+
+    let deputy_role = Role::first_where(Role::name.eq("deputy"))
+        .await?
+        .expect("deputy role exists");
+    let colleague = User::factory().create().await?;
+
+    app.put(format!("/users/{}/roles", colleague.id))
+        .acting_as(&manager)
+        .json(json!({ "role_ids": [deputy_role.id] }))
+        .await
+        .assert_redirect();
+
+    assert!(colleague.has_permission("roles.manage").await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_last_admin_cannot_lose_the_admin_role_or_delete_their_account(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.put(format!("/users/{}/roles", admin.id))
+        .acting_as(&admin)
+        .json(json!({ "role_ids": [] }))
+        .await
+        .assert_invalid(&["role_ids"]);
+
+    app.delete("/settings/profile")
+        .acting_as(&admin)
+        .form([("password", "password")])
+        .await
+        .assert_invalid(&["password"]);
+
+    assert!(admin.is_admin().await?);
+
+    let other_admin = User::factory().admin().create().await?;
+
+    app.put(format!("/users/{}/roles", admin.id))
+        .acting_as(&other_admin)
+        .json(json!({ "role_ids": [] }))
+        .await
+        .assert_redirect();
+
+    assert!(!admin.is_admin().await?);
+
+    Ok(())
+}

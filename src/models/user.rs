@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use laravel::auth::{Authenticatable, RememberToken, policy};
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
@@ -36,7 +38,7 @@ impl User {
     }
 
     pub async fn is_admin(&self) -> laravel::Result<bool> {
-        self.has_role("admin").await
+        self.has_role(Role::ADMIN).await
     }
 
     pub async fn has_permission(&self, name: &str) -> laravel::Result<bool> {
@@ -59,6 +61,34 @@ impl User {
         };
 
         Ok(permissions.into_iter().map(|permission| permission.name).collect())
+    }
+
+    /// Non-admins may only hand out permissions they already hold, so delegated
+    /// role management can never be used to escalate privileges.
+    pub async fn holds_permissions(&self, permission_ids: &[i64]) -> laravel::Result<bool> {
+        if permission_ids.is_empty() || self.is_admin().await? {
+            return Ok(true);
+        }
+
+        let wanted: BTreeSet<i64> = permission_ids.iter().copied().collect();
+        let held = Permission::query()
+            .filter(Permission::id.is_in(wanted.iter().copied()))
+            .has_where(Permission::roles, Role::users.exists_where(User::id.eq(self.id)))
+            .count()
+            .await?;
+
+        Ok(held == wanted.len() as u64)
+    }
+
+    pub async fn admin_count() -> laravel::Result<u64> {
+        User::query()
+            .has_where(User::roles, Role::name.eq(Role::ADMIN))
+            .count()
+            .await
+    }
+
+    pub async fn is_last_admin(&self) -> laravel::Result<bool> {
+        Ok(self.is_admin().await? && User::admin_count().await? <= 1)
     }
 }
 
@@ -97,9 +127,9 @@ impl UserFactory {
     pub fn admin(self) -> Self {
         self.after_creating(|user| async move {
             let role = Role::first_or_create(
-                Role::name.eq("admin"),
+                Role::name.eq(Role::ADMIN),
                 create!(Role {
-                    name: "admin",
+                    name: Role::ADMIN,
                     description: Some("Full administrative access"),
                 }),
             )

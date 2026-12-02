@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { router } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -70,6 +71,9 @@ export default function UserRoles({ users, roles }: Props) {
                             delete next[user.id];
                             return next;
                         });
+                    },
+                    onError: (errors) => {
+                        toast.error(errors.role_ids ?? 'Failed to update user roles.');
                     },
                     onFinish: () => setSavingUserId(null),
                 },

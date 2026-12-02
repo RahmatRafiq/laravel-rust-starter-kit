@@ -24,6 +24,8 @@ struct RoleFormData {
     permission_ids: Vec<i64>,
 }
 
+const GRANT_DENIED: &str = "You cannot grant permissions you do not hold yourself.";
+
 async fn load_permissions() -> laravel::Result<Vec<Permission>> {
     Permission::query().order_by(Permission::name.asc()).get().await
 }
@@ -120,7 +122,14 @@ pub async fn edit(Authenticated(user): Authenticated<User>, role: Role) -> larav
     ))
 }
 
-pub async fn store(Valid(form): Valid<StoreRole>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Valid(form): Valid<StoreRole>,
+) -> laravel::Result<Redirect> {
+    if !user.holds_permissions(&form.permission_ids).await? {
+        invalid!(permission_ids => GRANT_DENIED);
+    }
+
     let role = create!(Role {
         name: &form.name,
         description: form.description.as_deref(),
@@ -140,9 +149,31 @@ pub async fn store(Valid(form): Valid<StoreRole>) -> laravel::Result<Redirect> {
     }
 }
 
-pub async fn update(mut role: Role, Valid(form): Valid<UpdateRole>) -> laravel::Result<Redirect> {
-    if role.name == "admin" && form.name != "admin" {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut role: Role,
+    Valid(form): Valid<UpdateRole>,
+) -> laravel::Result<Redirect> {
+    if role.is_admin() && form.name != Role::ADMIN {
         invalid!(name => "The admin role cannot be renamed.");
+    }
+
+    let current: Vec<i64> = role
+        .permissions()
+        .get()
+        .await?
+        .into_iter()
+        .map(|permission| permission.id)
+        .collect();
+    let granted: Vec<i64> = form
+        .permission_ids
+        .iter()
+        .copied()
+        .filter(|id| !current.contains(id))
+        .collect();
+
+    if !user.holds_permissions(&granted).await? {
+        invalid!(permission_ids => GRANT_DENIED);
     }
 
     update!(role {
