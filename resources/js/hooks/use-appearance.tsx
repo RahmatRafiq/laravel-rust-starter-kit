@@ -3,19 +3,18 @@ import { useCallback, useEffect, useState } from 'react';
 export type Appearance = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'appearance';
+const CHANGE_EVENT = 'appearance-change';
 
 function prefersDark(): boolean {
-    if (typeof window === 'undefined') {
-        return false;
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-export function resolveAppearance(appearance: Appearance): 'light' | 'dark' {
-    if (appearance === 'system') {
-        return prefersDark() ? 'dark' : 'light';
+function getStoredAppearance(): Appearance {
+    if (typeof window === 'undefined') {
+        return 'system';
     }
-    return appearance;
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system';
 }
 
 function applyTheme(appearance: Appearance): void {
@@ -23,43 +22,19 @@ function applyTheme(appearance: Appearance): void {
         return;
     }
 
-    const isDark = resolveAppearance(appearance) === 'dark';
+    const isDark = appearance === 'dark' || (appearance === 'system' && prefersDark());
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
 }
 
-function getStoredAppearance(): Appearance {
-    if (typeof window === 'undefined') {
-        return 'system';
-    }
-
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === 'light' || stored === 'dark' || stored === 'system') {
-        return stored;
-    }
-    return 'system';
-}
-
-function persistAppearance(appearance: Appearance): void {
-    if (typeof window !== 'undefined') {
-        window.localStorage.setItem(STORAGE_KEY, appearance);
-    }
-    if (typeof document !== 'undefined') {
-        const maxAge = 365 * 24 * 60 * 60;
-        document.cookie = `${STORAGE_KEY}=${appearance};path=/;max-age=${maxAge};SameSite=Lax`;
-    }
-}
-
 export function initializeTheme(): void {
-    const appearance = getStoredAppearance();
-    applyTheme(appearance);
+    applyTheme(getStoredAppearance());
 
     if (typeof window === 'undefined') {
         return;
     }
 
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    mediaQuery.addEventListener('change', () => {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
         if (getStoredAppearance() === 'system') {
             applyTheme('system');
         }
@@ -67,44 +42,29 @@ export function initializeTheme(): void {
 }
 
 export function useAppearance() {
-    const [appearance, setAppearance] = useState<Appearance>(() => getStoredAppearance());
+    const [appearance, setAppearance] = useState<Appearance>('system');
 
     const updateAppearance = useCallback((mode: Appearance) => {
         setAppearance(mode);
-        persistAppearance(mode);
+        window.localStorage.setItem(STORAGE_KEY, mode);
+        document.cookie = `${STORAGE_KEY}=${mode};path=/;max-age=31536000;SameSite=Lax`;
         applyTheme(mode);
-        window.dispatchEvent(new CustomEvent<Appearance>('appearance-change', { detail: mode }));
+        window.dispatchEvent(new CustomEvent<Appearance>(CHANGE_EVENT, { detail: mode }));
     }, []);
 
     useEffect(() => {
-        applyTheme(appearance);
+        setAppearance(getStoredAppearance());
 
         function handleSync(event: Event) {
-            const customEvent = event as CustomEvent<Appearance>;
-            if (customEvent.detail) {
-                setAppearance(customEvent.detail);
+            const detail = (event as CustomEvent<Appearance>).detail;
+            if (detail) {
+                setAppearance(detail);
             }
         }
 
-        function handleMediaChange() {
-            if (getStoredAppearance() === 'system') {
-                applyTheme('system');
-            }
-        }
+        window.addEventListener(CHANGE_EVENT, handleSync);
+        return () => window.removeEventListener(CHANGE_EVENT, handleSync);
+    }, []);
 
-        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        window.addEventListener('appearance-change', handleSync);
-        mediaQuery.addEventListener('change', handleMediaChange);
-
-        return () => {
-            window.removeEventListener('appearance-change', handleSync);
-            mediaQuery.removeEventListener('change', handleMediaChange);
-        };
-    }, [appearance]);
-
-    return {
-        appearance,
-        resolvedAppearance: resolveAppearance(appearance),
-        updateAppearance,
-    } as const;
+    return { appearance, updateAppearance } as const;
 }
