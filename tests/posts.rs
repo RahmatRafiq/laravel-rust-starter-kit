@@ -60,7 +60,8 @@ async fn users_can_create_categories_inline_and_create_posts(app: Application) -
         .await?
         .expect("category created");
 
-    app.post("/posts")
+    let created = app
+        .post("/posts")
         .acting_as(&user)
         .json(json!({
             "title": "Hello WebGPU",
@@ -68,8 +69,16 @@ async fn users_can_create_categories_inline_and_create_posts(app: Application) -
             "category_id": category.id,
             "published": true,
         }))
+        .await;
+    created.assert_redirect();
+
+    app.get("/posts")
+        .acting_as(&user)
+        .with_cookies_from(&created)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast", "Post created.");
 
     app.assert_database_has(
         "posts",

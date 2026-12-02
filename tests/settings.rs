@@ -37,11 +37,20 @@ async fn users_can_view_and_update_their_profile(app: Application) -> laravel::R
         .component("settings/Profile")
         .equals("auth.user.email", user.email.as_str());
 
-    app.patch("/settings/profile")
+    let updated_response = app
+        .patch("/settings/profile")
         .acting_as(&user)
         .form([("name", "Updated Name"), ("email", user.email.as_str())])
+        .await;
+    updated_response.assert_redirect();
+
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .with_cookies_from(&updated_response)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast", "Profile updated.");
 
     let updated = User::find_or_fail(user.id).await?;
     assert_eq!(updated.name, "Updated Name");
@@ -96,15 +105,24 @@ async fn users_can_update_their_password(app: Application) -> laravel::Result<()
         .await
         .assert_invalid(&["current_password"]);
 
-    app.put("/settings/password")
+    let password_response = app
+        .put("/settings/password")
         .acting_as(&user)
         .form([
             ("current_password", "old-password"),
             ("password", "new-password"),
             ("password_confirmation", "new-password"),
         ])
+        .await;
+    password_response.assert_redirect();
+
+    app.get("/settings/password")
+        .acting_as(&user)
+        .with_cookies_from(&password_response)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast", "Password updated.");
 
     app.post("/logout").acting_as(&user).await.assert_redirect();
 

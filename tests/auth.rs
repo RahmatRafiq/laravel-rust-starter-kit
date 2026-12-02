@@ -158,15 +158,24 @@ async fn users_can_reset_their_password(app: Application) -> laravel::Result<()>
         .component("auth/ResetPassword")
         .equals("email", user.email.as_str());
 
-    app.post("/reset-password")
+    let reset = app
+        .post("/reset-password")
         .form([
             ("token", token.as_str()),
             ("email", user.email.as_str()),
             ("password", "new-password"),
             ("password_confirmation", "new-password"),
         ])
+        .await;
+    reset.assert_redirect_to("/login");
+
+    app.get("/login")
+        .with_cookies_from(&reset)
         .await
-        .assert_redirect_to("/login");
+        .assert_ok()
+        .assert_inertia()
+        .component("auth/Login")
+        .flash("toast", "Your password has been reset.");
 
     app.post("/login")
         .form([("email", user.email.as_str()), ("password", "new-password")])
