@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { type FormEvent } from 'react';
 
@@ -9,6 +9,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout';
+import { inlineCreate } from '@/lib/inline-create';
 import type { PermissionItem, RoleFormData } from '@/types';
 
 interface Props {
@@ -34,16 +35,7 @@ export default function RoleForm({ role, permissions }: Props) {
     }
 
     function handleCreatePermissionInline(name: string) {
-        return new Promise<void>((resolve) => {
-            router.post(
-                '/permissions',
-                { name },
-                {
-                    preserveScroll: true,
-                    onFinish: () => resolve(),
-                },
-            );
-        });
+        return inlineCreate('/permissions', { name });
     }
 
     function submitForm(event: FormEvent) {

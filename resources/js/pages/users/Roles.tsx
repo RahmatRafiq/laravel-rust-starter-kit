@@ -8,6 +8,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
+import { inlineCreate } from '@/lib/inline-create';
 import type { RoleOption, UserWithRoles } from '@/types';
 
 interface Props {
@@ -77,16 +78,7 @@ export default function UserRoles({ users, roles }: Props) {
     );
 
     const createRoleInline = useCallback((name: string) => {
-        return new Promise<void>((resolve) => {
-            router.post(
-                '/roles',
-                { name, inline: true },
-                {
-                    preserveScroll: true,
-                    onFinish: () => resolve(),
-                },
-            );
-        });
+        return inlineCreate('/roles', { name, inline: true });
     }, []);
 
     const columns = useMemo<DataTableColumnDef<UserWithRoles>[]>(
