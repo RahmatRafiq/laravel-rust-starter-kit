@@ -1,23 +1,14 @@
-import { Form, Link, usePage } from '@inertiajs/react';
+import { Form, Link } from '@inertiajs/react';
 
 import { InputError } from '@/components/InputError';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/AuthLayout';
 
 export default function ForgotPassword() {
-    const { status } = usePage().props;
-
     return (
         <AuthLayout title="Forgot password" description="Enter your email to receive a password reset link">
-            {status && (
-                <Alert variant="success" className="mb-4">
-                    <AlertDescription>{status}</AlertDescription>
-                </Alert>
-            )}
-
             <Form action="/forgot-password" method="post" className="flex flex-col gap-4">
                 {({ errors, processing }) => (
                     <>

@@ -19,5 +19,7 @@ pub async fn create() -> Page {
 pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword>) -> laravel::Result<Redirect> {
     passwords.send_reset_link(&form.email).await?;
 
-    Ok(Redirect::back().with("status", "If that email has an account, we've sent it a reset link."))
+    inertia::flash("toast", "If that email has an account, we've sent it a reset link.")?;
+
+    Ok(Redirect::back())
 }

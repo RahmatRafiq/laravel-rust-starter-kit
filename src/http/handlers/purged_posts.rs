@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::models::{Post, PostPolicy, User};
@@ -8,5 +9,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, post: Post) -> la
 
     post.delete().await?;
 
-    Ok(Redirect::back().with("status", "Post permanently deleted."))
+    inertia::flash("toast", "Post permanently deleted.")?;
+
+    Ok(Redirect::back())
 }

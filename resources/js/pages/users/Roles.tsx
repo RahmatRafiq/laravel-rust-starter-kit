@@ -1,8 +1,7 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -29,7 +28,6 @@ interface Props {
 }
 
 export default function UserRoles({ users, roles }: Props) {
-    const { status } = usePage().props;
     const [pendingRoles, setPendingRoles] = useState<Record<number, number[]>>({});
     const [savingUserId, setSavingUserId] = useState<number | null>(null);
 
@@ -226,12 +224,6 @@ export default function UserRoles({ users, roles }: Props) {
                         Search users, sort columns, and assign one or more roles inline.
                     </p>
                 </div>
-
-                {status && (
-                    <Alert variant="success">
-                        <AlertDescription>{status}</AlertDescription>
-                    </Alert>
-                )}
 
                 <Separator />
 

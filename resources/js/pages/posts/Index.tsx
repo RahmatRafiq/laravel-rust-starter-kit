@@ -1,9 +1,8 @@
-import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { InputError } from '@/components/InputError';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -61,7 +60,6 @@ interface Props {
 }
 
 export default function PostsIndex({ posts, categories, filters, counts }: Props) {
-    const { status } = usePage().props;
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [editingPost, setEditingPost] = useState<PostRow | null>(null);
     const pendingCategoryName = useRef<string | null>(null);
@@ -332,12 +330,6 @@ export default function PostsIndex({ posts, categories, filters, counts }: Props
                         );
                     })}
                 </div>
-
-                {status && (
-                    <Alert variant="success">
-                        <AlertDescription>{status}</AlertDescription>
-                    </Alert>
-                )}
 
                 {(showCreateForm || editingPost) && (
                     <Card>

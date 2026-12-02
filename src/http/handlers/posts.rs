@@ -168,7 +168,9 @@ pub async fn store(
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Post created."))
+    inertia::flash("toast", "Post created.")?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn update(mut post: Post, Valid(form): Valid<UpdatePost>) -> laravel::Result<Redirect> {
@@ -180,7 +182,9 @@ pub async fn update(mut post: Post, Valid(form): Valid<UpdatePost>) -> laravel::
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Post updated."))
+    inertia::flash("toast", "Post updated.")?;
+
+    Ok(Redirect::back())
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, mut post: Post) -> laravel::Result<Redirect> {
@@ -191,5 +195,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut post: Post) -
     })
     .await?;
 
-    Ok(Redirect::back().with("status", "Post moved to trash."))
+    inertia::flash("toast", "Post moved to trash.")?;
+
+    Ok(Redirect::back())
 }

@@ -21,5 +21,7 @@ pub async fn edit() -> Page {
 pub async fn update(auth: Auth<User>, Valid(form): Valid<UpdatePassword>) -> laravel::Result<Redirect> {
     auth.update_password(&form.password).await?;
 
-    Ok(Redirect::back().with("status", "Password updated."))
+    inertia::flash("toast", "Password updated.")?;
+
+    Ok(Redirect::back())
 }

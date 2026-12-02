@@ -93,15 +93,24 @@ async fn admins_can_create_permissions_and_manage_roles(app: Application) -> lar
         .await?
         .expect("created permission exists");
 
-    app.post("/roles")
+    let created_role = app
+        .post("/roles")
         .acting_as(&admin)
         .json(json!({
             "name": "Moderator",
             "description": "Can edit and publish posts",
             "permission_ids": [initial_perm.id, publish_perm.id],
         }))
+        .await;
+    created_role.assert_redirect();
+
+    app.get("/roles")
+        .acting_as(&admin)
+        .with_cookies_from(&created_role)
         .await
-        .assert_redirect();
+        .assert_ok()
+        .assert_inertia()
+        .flash("toast", "Role created.");
 
     let moderator = Role::first_where(Role::name.eq("moderator"))
         .await?

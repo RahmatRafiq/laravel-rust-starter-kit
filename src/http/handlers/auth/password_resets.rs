@@ -32,5 +32,7 @@ pub async fn create(Params(token): Params<String>, Query(ResetLink { email }): Q
 pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ResetPassword>) -> laravel::Result<Redirect> {
     passwords.reset(&form.email, &form.token, &form.password).await?;
 
-    Ok(redirect!(sessions::create).with("status", "Your password has been reset."))
+    inertia::flash("toast", "Your password has been reset.")?;
+
+    Ok(redirect!(sessions::create))
 }

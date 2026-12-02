@@ -1,3 +1,4 @@
+use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 
@@ -13,5 +14,7 @@ pub struct StoreCategory {
 pub async fn store(Valid(form): Valid<StoreCategory>) -> laravel::Result<Redirect> {
     create!(Category { name: &form.name }).await?;
 
-    Ok(Redirect::back().with("status", "Category created."))
+    inertia::flash("toast", "Category created.")?;
+
+    Ok(Redirect::back())
 }

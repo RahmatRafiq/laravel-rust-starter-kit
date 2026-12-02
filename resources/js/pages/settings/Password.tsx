@@ -1,7 +1,6 @@
-import { Form, usePage } from '@inertiajs/react';
+import { Form } from '@inertiajs/react';
 
 import { InputError } from '@/components/InputError';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,17 +8,9 @@ import { Label } from '@/components/ui/label';
 import SettingsLayout from '@/layouts/SettingsLayout';
 
 export default function Password() {
-    const { status } = usePage().props;
-
     return (
         <SettingsLayout title="Password settings">
             <div className="flex flex-col gap-6">
-                {status && (
-                    <Alert variant="success">
-                        <AlertDescription>{status}</AlertDescription>
-                    </Alert>
-                )}
-
                 <Card>
                     <CardHeader>
                         <CardTitle>Update password</CardTitle>
