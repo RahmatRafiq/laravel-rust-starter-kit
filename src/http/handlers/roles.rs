@@ -38,6 +38,8 @@ pub struct StoreRole {
     #[serde(default)]
     #[validate(bail, max_items(100), each(exists(Permission::id)))]
     permission_ids: Vec<i64>,
+    #[serde(default)]
+    inline: bool,
 }
 
 #[laravel::input]
@@ -131,7 +133,11 @@ pub async fn store(Valid(form): Valid<StoreRole>) -> laravel::Result<Redirect> {
 
     inertia::flash("toast", "Role created.")?;
 
-    Ok(redirect!(index))
+    if form.inline {
+        Ok(Redirect::back())
+    } else {
+        Ok(redirect!(index))
+    }
 }
 
 pub async fn update(mut role: Role, Valid(form): Valid<UpdateRole>) -> laravel::Result<Redirect> {

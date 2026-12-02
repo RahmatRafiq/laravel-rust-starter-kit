@@ -80,7 +80,7 @@ export default function UserRoles({ users, roles }: Props) {
         return new Promise<void>((resolve) => {
             router.post(
                 '/roles',
-                { name },
+                { name, inline: true },
                 {
                     preserveScroll: true,
                     onFinish: () => resolve(),
