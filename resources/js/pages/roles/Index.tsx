@@ -1,7 +1,8 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Shield, Trash2 } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
@@ -16,12 +17,22 @@ interface Props {
 export default function RolesIndex({ roles }: Props) {
     const { auth } = usePage().props;
     const canManage = auth.permissions?.roles.manage ?? false;
+    const [deletingRole, setDeletingRole] = useState<RoleItem | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
-    const deleteRole = useCallback((role: RoleItem) => {
-        router.delete(`/roles/${role.id}`, {
+    function confirmDeleteRole() {
+        if (!deletingRole) {
+            return;
+        }
+        setDeleting(true);
+        router.delete(`/roles/${deletingRole.id}`, {
             preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setDeletingRole(null);
+            },
         });
-    }, []);
+    }
 
     const columns = useMemo<DataTableColumnDef<RoleItem>[]>(
         () => [
@@ -92,7 +103,7 @@ export default function RolesIndex({ roles }: Props) {
                                           variant="ghost"
                                           size="sm"
                                           className="text-destructive hover:text-destructive"
-                                          onClick={() => deleteRole(row.original)}
+                                          onClick={() => setDeletingRole(row.original)}
                                       >
                                           <Trash2 />
                                           Delete
@@ -104,7 +115,7 @@ export default function RolesIndex({ roles }: Props) {
                   ]
                 : []),
         ],
-        [canManage, deleteRole],
+        [canManage],
     );
 
     return (
@@ -155,6 +166,24 @@ export default function RolesIndex({ roles }: Props) {
                             </Button>
                         ) : null
                     }
+                />
+
+                <ConfirmDialog
+                    open={deletingRole !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeletingRole(null);
+                        }
+                    }}
+                    title="Delete role?"
+                    description={
+                        deletingRole
+                            ? `This will permanently delete the "${deletingRole.name}" role and remove it from assigned users.`
+                            : ''
+                    }
+                    confirmLabel="Delete role"
+                    processing={deleting}
+                    onConfirm={confirmDeleteRole}
                 />
             </div>
         </AppLayout>

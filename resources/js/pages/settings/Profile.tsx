@@ -2,6 +2,16 @@ import { Form, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { InputError } from '@/components/InputError';
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -74,51 +84,54 @@ export default function Profile() {
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        {!confirmingDelete ? (
-                            <Button type="button" variant="destructive" onClick={() => setConfirmingDelete(true)}>
-                                Delete account
-                            </Button>
-                        ) : (
-                            <Form
-                                action="/settings/profile"
-                                method="delete"
-                                resetOnError={['password']}
-                                className="flex flex-col gap-4"
-                            >
-                                {({ errors, processing }) => (
-                                    <>
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="delete_password">Confirm your current password</Label>
-                                            <Input
-                                                id="delete_password"
-                                                name="password"
-                                                type="password"
-                                                required
-                                                autoFocus
-                                                autoComplete="current-password"
-                                                placeholder="Current password"
-                                                aria-invalid={Boolean(errors.password)}
-                                            />
-                                            <InputError message={errors.password} />
-                                        </div>
+                        <AlertDialog open={confirmingDelete} onOpenChange={setConfirmingDelete}>
+                            <AlertDialogTrigger asChild>
+                                <Button type="button" variant="destructive">
+                                    Delete account
+                                </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                    <AlertDialogTitle>Are you sure you want to delete your account?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        Once your account is deleted, all associated session data will be permanently
+                                        removed. Enter your password to confirm.
+                                    </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <Form
+                                    action="/settings/profile"
+                                    method="delete"
+                                    resetOnError={['password']}
+                                    className="flex flex-col gap-4"
+                                >
+                                    {({ errors, processing }) => (
+                                        <>
+                                            <div className="grid gap-2">
+                                                <Label htmlFor="delete_password">Confirm your current password</Label>
+                                                <Input
+                                                    id="delete_password"
+                                                    name="password"
+                                                    type="password"
+                                                    required
+                                                    autoFocus
+                                                    autoComplete="current-password"
+                                                    placeholder="Current password"
+                                                    aria-invalid={Boolean(errors.password)}
+                                                />
+                                                <InputError message={errors.password} />
+                                            </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <Button type="submit" variant="destructive" disabled={processing}>
-                                                {processing ? 'Deleting...' : 'Confirm delete account'}
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={() => setConfirmingDelete(false)}
-                                                disabled={processing}
-                                            >
-                                                Cancel
-                                            </Button>
-                                        </div>
-                                    </>
-                                )}
-                            </Form>
-                        )}
+                                            <AlertDialogFooter>
+                                                <AlertDialogCancel disabled={processing}>Cancel</AlertDialogCancel>
+                                                <Button type="submit" variant="destructive" disabled={processing}>
+                                                    {processing ? 'Deleting...' : 'Confirm delete account'}
+                                                </Button>
+                                            </AlertDialogFooter>
+                                        </>
+                                    )}
+                                </Form>
+                            </AlertDialogContent>
+                        </AlertDialog>
                     </CardContent>
                 </Card>
             </div>

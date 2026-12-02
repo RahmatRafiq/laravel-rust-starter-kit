@@ -1,7 +1,8 @@
 import { Link, router } from '@inertiajs/react';
 import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
@@ -19,6 +20,9 @@ interface Props {
 }
 
 export default function PostsIndex({ posts, filters, counts }: Props) {
+    const [deletingPost, setDeletingPost] = useState<PostRow | null>(null);
+    const [deleting, setDeleting] = useState(false);
+
     const moveToTrash = useCallback((post: PostRow) => {
         router.delete(`/posts/${post.id}`, { preserveScroll: true });
     }, []);
@@ -27,9 +31,19 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
         router.post(`/posts/${post.id}/restore`, {}, { preserveScroll: true });
     }, []);
 
-    const forceDeletePost = useCallback((post: PostRow) => {
-        router.delete(`/posts/${post.id}/force`, { preserveScroll: true });
-    }, []);
+    const confirmForceDelete = useCallback(() => {
+        if (!deletingPost) {
+            return;
+        }
+        setDeleting(true);
+        router.delete(`/posts/${deletingPost.id}/force`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setDeleting(false);
+                setDeletingPost(null);
+            },
+        });
+    }, [deletingPost]);
 
     const columns = useMemo<DataTableColumnDef<PostRow>[]>(
         () => [
@@ -128,7 +142,7 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                                             variant="ghost"
                                             size="sm"
                                             className="text-destructive hover:text-destructive"
-                                            onClick={() => forceDeletePost(post)}
+                                            onClick={() => setDeletingPost(post)}
                                         >
                                             <Trash2 />
                                             Delete forever
@@ -141,7 +155,7 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                 },
             },
         ],
-        [forceDeletePost, moveToTrash, restorePost],
+        [moveToTrash, restorePost],
     );
 
     const tabs: { key: PostView; label: string; count: number }[] = [
@@ -246,6 +260,24 @@ export default function PostsIndex({ posts, filters, counts }: Props) {
                             </Link>
                         </Button>
                     }
+                />
+
+                <ConfirmDialog
+                    open={deletingPost !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDeletingPost(null);
+                        }
+                    }}
+                    title="Delete post forever?"
+                    description={
+                        deletingPost
+                            ? `This will permanently delete "${deletingPost.title}". This action cannot be undone.`
+                            : ''
+                    }
+                    confirmLabel="Delete forever"
+                    processing={deleting}
+                    onConfirm={confirmForceDelete}
                 />
             </div>
         </AppLayout>
