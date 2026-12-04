@@ -1,4 +1,4 @@
-use laravel::auth::Auth;
+use laravel::auth::{Auth, EmailVerification};
 use laravel::hash::Password;
 use laravel::inertia::{self, Page};
 use laravel::model::create;
@@ -23,7 +23,11 @@ pub async fn create() -> Page {
     inertia::render("auth/Register", ())
 }
 
-pub async fn store(auth: Auth<User>, Valid(form): Valid<Registration>) -> laravel::Result<Redirect> {
+pub async fn store(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    Valid(form): Valid<Registration>,
+) -> laravel::Result<Redirect> {
     let user = create!(User {
         name: &form.name,
         email: &form.email,
@@ -32,6 +36,7 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Registration>) -> larave
     .await?;
 
     auth.login(&user).await?;
+    verification.send_link(&user).await?;
 
     Ok(redirect!(dashboard::show))
 }

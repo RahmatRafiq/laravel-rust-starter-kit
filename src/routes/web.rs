@@ -1,8 +1,10 @@
-use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
-use crate::http::handlers::auth::{password_reset_links, password_resets, registrations, sessions};
+use crate::http::handlers::auth::{
+    email_verification_links, password_reset_links, password_resets, registrations, sessions,
+};
 use crate::http::handlers::{
     categories, dashboard, permissions, posts, purged_posts, restored_posts, roles, settings, user_roles, users,
     welcome,
@@ -30,39 +32,13 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(Authenticate).group(|route| {
-        route.get("/dashboard", dashboard::show);
-
-        route.get("/posts", posts::index);
-        route.get("/posts/create", posts::create);
-        route.post("/posts", posts::store);
-        route.get("/posts/{post}/edit", posts::edit);
-        route.patch("/posts/{post}", posts::update);
-        route.delete("/posts/{post}", posts::destroy);
-        route.post("/posts/{post}/restore", restored_posts::store);
-        route.delete("/posts/{post}/force", purged_posts::destroy);
-
-        route.get("/categories", categories::index);
-        route.get("/categories/create", categories::create);
-        route.post("/categories", categories::store);
-        route.get("/categories/{category}/edit", categories::edit);
-        route.patch("/categories/{category}", categories::update);
-        route.delete("/categories/{category}", categories::destroy);
-
-        route.get("/roles", roles::index);
-        route.get("/roles/create", roles::create);
-        route.post("/roles", roles::store);
-        route.get("/roles/{role}/edit", roles::edit);
-        route.patch("/roles/{role}", roles::update);
-        route.delete("/roles/{role}", roles::destroy);
-        route.post("/permissions", permissions::store);
-
-        route.get("/users", users::index);
-        route.get("/users/create", users::create);
-        route.post("/users", users::store);
-        route.get("/users/{user}/edit", users::edit);
-        route.patch("/users/{user}", users::update);
-        route.delete("/users/{user}", users::destroy);
-        route.put("/users/{user}/roles", user_roles::update);
+        route.get("/verify-email", email_verification_links::create);
+        route
+            .post("/verify-email", email_verification_links::store)
+            .middleware(Throttle::per_minute(6).bucket("verification-resend"));
+        route
+            .get("/verify-email/{id}/{hash}", email_verification_links::show)
+            .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
         route.get("/settings", async || Redirect::to("/settings/profile"));
         route.get("/settings/profile", settings::profile::edit);
@@ -76,6 +52,45 @@ pub fn routes(route: &mut Router) {
 
         route.post("/logout", sessions::destroy);
     });
+
+    route
+        .middleware(Authenticate)
+        .middleware(RequireVerifiedEmail)
+        .group(|route| {
+            route.get("/dashboard", dashboard::show);
+
+            route.get("/posts", posts::index);
+            route.get("/posts/create", posts::create);
+            route.post("/posts", posts::store);
+            route.get("/posts/{post}/edit", posts::edit);
+            route.patch("/posts/{post}", posts::update);
+            route.delete("/posts/{post}", posts::destroy);
+            route.post("/posts/{post}/restore", restored_posts::store);
+            route.delete("/posts/{post}/force", purged_posts::destroy);
+
+            route.get("/categories", categories::index);
+            route.get("/categories/create", categories::create);
+            route.post("/categories", categories::store);
+            route.get("/categories/{category}/edit", categories::edit);
+            route.patch("/categories/{category}", categories::update);
+            route.delete("/categories/{category}", categories::destroy);
+
+            route.get("/roles", roles::index);
+            route.get("/roles/create", roles::create);
+            route.post("/roles", roles::store);
+            route.get("/roles/{role}/edit", roles::edit);
+            route.patch("/roles/{role}", roles::update);
+            route.delete("/roles/{role}", roles::destroy);
+            route.post("/permissions", permissions::store);
+
+            route.get("/users", users::index);
+            route.get("/users/create", users::create);
+            route.post("/users", users::store);
+            route.get("/users/{user}/edit", users::edit);
+            route.patch("/users/{user}", users::update);
+            route.delete("/users/{user}", users::destroy);
+            route.put("/users/{user}/roles", user_roles::update);
+        });
 
     route
         .fallback(async || laravel::abort(404))

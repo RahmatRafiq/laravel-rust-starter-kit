@@ -1,5 +1,5 @@
 use app::models::{Permission, Role, User};
-use laravel::auth::ResetPasswordEmail;
+use laravel::auth::{ResetPasswordEmail, VerificationEmail};
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -68,6 +68,7 @@ async fn admins_can_create_users_who_receive_a_password_setup_link(app: Applicat
         .expect("user created");
     assert!(created.email_verified_at.is_none());
     assert_eq!(mail.queued::<ResetPasswordEmail>().len(), 1);
+    assert_eq!(mail.queued::<VerificationEmail>().len(), 1);
 
     app.post("/users")
         .acting_as(&admin)
@@ -85,12 +86,41 @@ async fn admins_can_create_users_who_receive_a_password_setup_link(app: Applicat
         json!({ "id": created.id, "name": "Renamed Member", "email": "renamed@example.com" }),
     )
     .await;
+    assert_eq!(mail.queued::<VerificationEmail>().len(), 2);
 
     app.delete(format!("/users/{}", created.id))
         .acting_as(&admin)
         .await
         .assert_redirect();
     app.assert_model_missing(&created).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admins_can_vouch_for_a_new_users_email(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/users")
+        .acting_as(&admin)
+        .json(json!({ "name": "Trusted", "email": "trusted@example.com", "verified": true }))
+        .await
+        .assert_redirect_to("/users");
+
+    let created = User::first_where(User::email.eq("trusted@example.com"))
+        .await?
+        .expect("user created");
+    assert!(created.email_verified_at.is_some());
+    assert_eq!(mail.queued::<ResetPasswordEmail>().len(), 1);
+    assert!(mail.queued::<VerificationEmail>().is_empty());
+
+    app.patch(format!("/users/{}", created.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Trusted", "email": "trusted@example.com", "verified": false }))
+        .await
+        .assert_redirect_to("/users");
+    assert!(User::find_or_fail(created.id).await?.email_verified_at.is_some());
 
     Ok(())
 }

@@ -4,29 +4,35 @@
 
 This starter kit builds on the official Laravel for Rust skeleton with an Inertia + React + TypeScript + Tailwind frontend and the pieces most applications need on day one:
 
-- **Authentication** — registration, login (rate limited), logout, and password reset (rate limited).
-- **Settings** — profile, password, account deletion, and light/dark appearance.
+- **Authentication** — registration, login (rate limited), logout, password reset (rate limited), and email verification. Unverified users can still reach their settings to fix a mistyped address.
+- **Settings** — profile, password, account deletion, and a light, dark, or system appearance.
 - **Users** — create, edit, and delete accounts. New users receive a link to set their own password, so administrators never know it.
 - **Roles & permissions** — role management, role assignment from the Users table, and policy-based checks backed by permissions loaded once per request. Non-admins can only grant permissions they already hold, and the last administrator can never be removed.
-- **Posts demo** — CRUD for posts (soft delete, restore, permanent delete) and categories, grouped under one section with its own sub-navigation.
-- **UI** — shadcn/ui components, toast notifications, confirm dialogs, and a reusable `DataTable` with server-side pagination, search, and sorting.
+- **Posts demo** — posts with drafts, a preview sheet, soft delete, restore, and permanent delete, plus categories you can create inline from the post form. Both live under one Posts section with its own sub-navigation.
+- **UI** — shadcn/ui components, toast notifications, confirm dialogs, a searchable combobox with inline create, and a reusable `DataTable` with server-side pagination, search, and sorting, plus column visibility and expandable rows.
 
 ![Welcome page](.github/screenshots/welcome.webp)
 
 ![Users table with inline role assignment](.github/screenshots/users.webp)
 
+### Requirements
+
+- Rust 1.99 or newer
+- Node.js 22.18+ or 24.11+
+- PostgreSQL
+
 ### Getting Started
 
 ```bash
-cp .env.example .env            # then set your DB_* credentials (PostgreSQL by default)
+cp .env.example .env            # then point DATABASE_URL at your PostgreSQL database
 npm install
 cargo run -- key:generate
-cargo run -- migrate
+cargo run -- migrate            # offers to create the database if it doesn't exist
 cargo run -- db:seed
 npm run dev                     # server, queue worker, and Vite together
 ```
 
-If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `cargo run -- <command>`.
+Then open `http://localhost:8000`. If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `cargo run -- <command>`.
 
 ### Seeded Accounts
 
@@ -37,7 +43,13 @@ If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `c
 | `admin@example.com` | `admin` — every permission |
 | `test@example.com` | `member` — no extra permissions |
 
+It also creates an `editor` role with `roles.view` and `posts.manage`, which no seeded account holds.
+
 > **Warning:** these credentials are for local development only. Never run the seeder against a production database.
+
+### Email
+
+Verification, password reset, and password setup links are sent by email. Locally, `MAIL_MAILER=log` writes each email, link included, to the application log shown by `npm run dev`, so no mail server is needed. The seeded accounts are already verified, and administrators can tick **Mark email as verified** when creating a user. In production, the shortest path to real email is [Resend](https://resend.com): set `MAIL_MAILER=resend` and `RESEND_API_KEY`.
 
 ### Permissions
 
@@ -47,9 +59,9 @@ The seeder defines the following permissions. Users with the `admin` role pass e
 | --- | --- |
 | `roles.view` | Viewing roles and permissions |
 | `roles.manage` | Creating, updating, and deleting roles |
-| `users.manage` | Creating, updating, and deleting users (never administrators, never yourself) |
+| `users.manage` | Creating, updating, and deleting users. Only administrators may change other administrators, and nobody can delete their own account from the Users page |
 | `users.manage_roles` | Assigning roles to users |
-| `posts.manage` | Editing, trashing, and restoring any post |
+| `posts.manage` | Seeing other users' drafts and trashed posts, and editing, trashing, and restoring any post |
 | `posts.force_delete` | Permanently deleting trashed posts |
 
 ### Development

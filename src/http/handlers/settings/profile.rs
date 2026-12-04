@@ -1,4 +1,4 @@
-use laravel::auth::{Auth, Authenticated};
+use laravel::auth::{Auth, Authenticated, EmailVerification};
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page};
 use laravel::model::update;
@@ -30,14 +30,21 @@ pub async fn edit() -> Page {
 
 pub async fn update(
     Authenticated(mut user): Authenticated<User>,
+    verification: EmailVerification<User>,
     Valid(form): Valid<UpdateProfile>,
 ) -> laravel::Result<Redirect> {
+    let email_changed = form.email != user.email;
+
     update!(user {
         name: &form.name,
         email: &form.email,
         email_verified_at: user.verified_at_for(&form.email),
     })
     .await?;
+
+    if email_changed {
+        verification.send_link(&user).await?;
+    }
 
     inertia::flash("toast", "Profile updated.")?;
 

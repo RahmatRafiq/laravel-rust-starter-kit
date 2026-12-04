@@ -16,7 +16,7 @@ interface Props {
 
 export default function UserForm({ user }: Props) {
     const isEditing = user !== null;
-    const form = useForm({ name: user?.name ?? '', email: user?.email ?? '' });
+    const form = useForm({ name: user?.name ?? '', email: user?.email ?? '', verified: false });
 
     function submitForm(event: FormEvent) {
         event.preventDefault();
@@ -88,6 +88,18 @@ export default function UserForm({ user }: Props) {
                                 />
                                 <InputError message={form.errors.email} />
                             </div>
+
+                            {!isEditing && (
+                                <label className="flex items-center gap-2 text-sm select-none">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.verified}
+                                        onChange={(event) => form.setData('verified', event.target.checked)}
+                                        className="size-4 rounded border border-input accent-primary"
+                                    />
+                                    <span>Mark email as verified</span>
+                                </label>
+                            )}
 
                             <div className="flex items-center gap-2">
                                 <Button type="submit" disabled={form.processing}>
