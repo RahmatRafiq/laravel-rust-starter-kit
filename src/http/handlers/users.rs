@@ -58,6 +58,8 @@ pub struct StoreUser {
     #[transform(lowercase)]
     #[validate(required, email, max_length(255), unique(User::email))]
     email: String,
+    #[serde(default)]
+    verified: bool,
 }
 
 #[laravel::input]
@@ -147,6 +149,7 @@ pub async fn store(
         name: &form.name,
         email: &form.email,
         password: str::password(32),
+        email_verified_at: form.verified.then(laravel::now),
     })
     .await?;
 

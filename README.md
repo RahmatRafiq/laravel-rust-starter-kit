@@ -39,6 +39,10 @@ If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `c
 
 > **Warning:** these credentials are for local development only. Never run the seeder against a production database.
 
+### Email
+
+Verification, password reset, and password setup links are sent by email. Locally, `MAIL_MAILER=log` writes each email, link included, to the application log shown by `npm run dev`, so no mail server is needed. The seeded accounts are already verified, and administrators can tick **Mark email as verified** when creating a user. In production, the shortest path to real email is [Resend](https://resend.com): set `MAIL_MAILER=resend` and `RESEND_API_KEY`.
+
 ### Permissions
 
 The seeder defines the following permissions. Users with the `admin` role pass every check.
