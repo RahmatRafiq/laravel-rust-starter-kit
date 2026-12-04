@@ -1,6 +1,6 @@
 use laravel::auth::{Access, policy};
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
-use laravel::time::Timestamp;
+use laravel::time::{Dates, Timestamp, ToSpan};
 
 use crate::models::{Category, Permission, User};
 
@@ -24,6 +24,15 @@ pub struct Post {
 }
 
 impl Post {
+    pub const TRASH_RETENTION_DAYS: i64 = 30;
+
+    /// Permanently deletes posts that have sat in the trash past the retention period.
+    pub async fn prune_trash() -> laravel::Result<u64> {
+        let cutoff = laravel::now().minus(Self::TRASH_RETENTION_DAYS.days());
+
+        Post::query().filter(Post::deleted_at.lt(cutoff)).delete().await
+    }
+
     pub fn is_trashed(&self) -> bool {
         self.deleted_at.is_some()
     }

@@ -19,6 +19,7 @@ interface Props {
     };
     table: TableQuery;
     counts: PostCounts;
+    trash_retention_days: number;
 }
 
 function PostStatusBadge({ post }: { post: PostRow }) {
@@ -28,7 +29,7 @@ function PostStatusBadge({ post }: { post: PostRow }) {
     return post.published ? <Badge variant="default">Published</Badge> : <Badge variant="secondary">Draft</Badge>;
 }
 
-export default function PostsIndex({ posts, filters, table, counts }: Props) {
+export default function PostsIndex({ posts, filters, table, counts, trash_retention_days }: Props) {
     // Kept separate from `previewOpen` so the sheet still has content while it animates closed.
     const [previewingPost, setPreviewingPost] = useState<PostRow | null>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
@@ -214,6 +215,12 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                 </div>
 
                 <Separator />
+
+                {filters.view === 'trashed' && (
+                    <p className="text-sm text-muted-foreground">
+                        Posts in the trash are deleted forever after {trash_retention_days} days.
+                    </p>
+                )}
 
                 <DataTable
                     paginator={posts}

@@ -8,7 +8,7 @@ This starter kit builds on the official Laravel for Rust skeleton with an Inerti
 - **Settings** — profile, password, account deletion, and a light, dark, or system appearance.
 - **Users** — create, edit, and delete accounts. New users receive a link to set their own password, so administrators never know it.
 - **Roles & permissions** — role management, role assignment from the Users table, and policy-based checks backed by permissions loaded once per request. Non-admins can only grant permissions they already hold, and the last administrator can never be removed.
-- **Posts demo** — posts with drafts, a preview sheet, soft delete, restore, and permanent delete, plus categories you can create inline from the post form. Both live under one Posts section with its own sub-navigation.
+- **Posts demo** — posts with drafts, a preview sheet, soft delete, restore, and permanent delete (a daily scheduled task empties posts trashed more than 30 days ago), plus categories you can create inline from the post form. Both live under one Posts section with its own sub-navigation.
 - **UI** — shadcn/ui components, toast notifications, confirm dialogs, a searchable combobox with inline create, and a reusable `DataTable` with server-side pagination, search, and sorting, plus column visibility and expandable rows.
 
 ![Welcome page](.github/screenshots/welcome.webp)
@@ -73,6 +73,9 @@ The seeder defines the following permissions. Users with the `admin` role pass e
 | Typecheck frontend | `npm run types:check` |
 | Lint / format frontend | `npm run check` / `npm run check:fix` |
 | Build assets | `npm run build` |
+| Run the scheduler locally | `cargo run -- schedule:work` |
+
+`npm run dev` doesn't run the scheduler. In production, add a cron entry that runs `schedule:run` every minute, as the [scheduling docs](https://laravel.com/rust/docs/scheduling) describe.
 
 See [`AGENTS.md`](AGENTS.md) for the project layout and coding conventions.
 
