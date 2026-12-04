@@ -24,6 +24,8 @@ concurrency:
 jobs:
     deploy:
         name: Deploy landing page
+        # Projects started from this kit don't have a Pages site to deploy to.
+        if: github.repository == 'RahmatRafiq/laravel-rust-starter-kit'
         runs-on: ubuntu-latest
         environment:
             name: github-pages
