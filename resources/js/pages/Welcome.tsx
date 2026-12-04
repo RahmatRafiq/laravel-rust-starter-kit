@@ -20,7 +20,10 @@ const FEATURES = [
     {
         group: 'Accounts',
         items: [
-            { title: 'Authentication', description: 'Registration, login, and password resets with rate limiting.' },
+            {
+                title: 'Authentication',
+                description: 'Registration, login, email verification, and rate-limited password resets.',
+            },
             { title: 'Users', description: 'Create, edit, and delete accounts from a single table.' },
             {
                 title: 'Roles & permissions',
@@ -33,7 +36,10 @@ const FEATURES = [
         group: 'Content',
         items: [
             { title: 'Posts', description: 'Drafts, publishing, and a quick preview in a side sheet.' },
-            { title: 'Trash', description: 'Soft delete and restore, with permanent delete behind a permission.' },
+            {
+                title: 'Trash',
+                description: 'Soft delete and restore; a daily task empties posts trashed over 30 days ago.',
+            },
             { title: 'Categories', description: 'Pick or create a category inline from a searchable combobox.' },
             { title: 'Data tables', description: 'Server-side search, sorting, and pagination with expandable rows.' },
         ],
@@ -47,7 +53,10 @@ const FEATURES = [
             },
             { title: 'Inertia', description: 'React and TypeScript pages, styled with Tailwind and shadcn/ui.' },
             { title: 'Typed models', description: 'Compile-time checked queries, relationships, and factories.' },
-            { title: 'Testing', description: 'HTTP feature tests covering auth, users, roles, and posts.' },
+            {
+                title: 'Testing',
+                description: 'Feature tests for auth, users, roles, and posts, plus the scheduled cleanup.',
+            },
         ],
     },
 ];
@@ -121,7 +130,7 @@ export default function Welcome({ laravelVersion }: Props) {
                     </h1>
                     <p className="mt-6 max-w-xl text-base leading-relaxed">
                         <span className="text-foreground">
-                            A starter kit with authentication, users, roles, and a working CRUD demo.
+                            A community starter kit with authentication, users, roles, and a working CRUD demo.
                         </span>{' '}
                         Inertia, React, and Tailwind on the front; typed models, policies, and tests on the back. Learn
                         more in the{' '}
