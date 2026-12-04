@@ -1,5 +1,5 @@
 use app::models::{Permission, Role, User};
-use laravel::auth::ResetPasswordEmail;
+use laravel::auth::{ResetPasswordEmail, VerificationEmail};
 use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -68,6 +68,7 @@ async fn admins_can_create_users_who_receive_a_password_setup_link(app: Applicat
         .expect("user created");
     assert!(created.email_verified_at.is_none());
     assert_eq!(mail.queued::<ResetPasswordEmail>().len(), 1);
+    assert_eq!(mail.queued::<VerificationEmail>().len(), 1);
 
     app.post("/users")
         .acting_as(&admin)
@@ -85,6 +86,7 @@ async fn admins_can_create_users_who_receive_a_password_setup_link(app: Applicat
         json!({ "id": created.id, "name": "Renamed Member", "email": "renamed@example.com" }),
     )
     .await;
+    assert_eq!(mail.queued::<VerificationEmail>().len(), 2);
 
     app.delete(format!("/users/{}", created.id))
         .acting_as(&admin)

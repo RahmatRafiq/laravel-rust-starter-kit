@@ -1,4 +1,4 @@
-import { Form, usePage } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { InputError } from '@/components/InputError';
@@ -63,6 +63,19 @@ export default function Profile() {
                                             aria-invalid={Boolean(errors.email)}
                                         />
                                         <InputError message={errors.email} />
+                                        {user && !user.email_verified_at && (
+                                            <p className="text-sm text-muted-foreground">
+                                                Your email address is unverified.{' '}
+                                                <Link
+                                                    href="/verify-email"
+                                                    method="post"
+                                                    as="button"
+                                                    className="text-foreground underline underline-offset-4"
+                                                >
+                                                    Resend the verification email.
+                                                </Link>
+                                            </p>
+                                        )}
                                     </div>
 
                                     <div className="flex items-center gap-3">

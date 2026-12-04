@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::auth::{Authenticated, Passwords};
+use laravel::auth::{Authenticated, EmailVerification, Passwords};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -138,8 +138,12 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
 
 /// New users get an unguessable password and a link to choose their own, so
 /// the administrator never knows it.
-pub async fn store(passwords: Passwords<User>, Valid(form): Valid<StoreUser>) -> laravel::Result<Redirect> {
-    create!(User {
+pub async fn store(
+    passwords: Passwords<User>,
+    verification: EmailVerification<User>,
+    Valid(form): Valid<StoreUser>,
+) -> laravel::Result<Redirect> {
+    let user = create!(User {
         name: &form.name,
         email: &form.email,
         password: str::password(32),
@@ -147,6 +151,7 @@ pub async fn store(passwords: Passwords<User>, Valid(form): Valid<StoreUser>) ->
     .await?;
 
     passwords.send_reset_link(&form.email).await?;
+    verification.send_link(&user).await?;
 
     inertia::flash(
         "toast",
@@ -168,13 +173,23 @@ pub async fn edit(Authenticated(user): Authenticated<User>, target: User) -> lar
     Ok(inertia::render("users/Form", props! { user => Some(target) }))
 }
 
-pub async fn update(mut target: User, Valid(form): Valid<UpdateUser>) -> laravel::Result<Redirect> {
+pub async fn update(
+    mut target: User,
+    verification: EmailVerification<User>,
+    Valid(form): Valid<UpdateUser>,
+) -> laravel::Result<Redirect> {
+    let email_changed = form.email != target.email;
+
     update!(target {
         name: &form.name,
         email: &form.email,
         email_verified_at: target.verified_at_for(&form.email),
     })
     .await?;
+
+    if email_changed {
+        verification.send_link(&target).await?;
+    }
 
     inertia::flash("toast", "User updated.")?;
 

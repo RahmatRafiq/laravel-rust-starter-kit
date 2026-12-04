@@ -4,7 +4,7 @@
 
 This starter kit builds on the official Laravel for Rust skeleton with an Inertia + React + TypeScript + Tailwind frontend and the pieces most applications need on day one:
 
-- **Authentication** — registration, login (rate limited), logout, and password reset (rate limited).
+- **Authentication** — registration, login (rate limited), logout, password reset (rate limited), and email verification. Unverified users can still reach their settings to fix a mistyped address.
 - **Settings** — profile, password, account deletion, and light/dark appearance.
 - **Users** — create, edit, and delete accounts. New users receive a link to set their own password, so administrators never know it.
 - **Roles & permissions** — role management, role assignment from the Users table, and policy-based checks backed by permissions loaded once per request. Non-admins can only grant permissions they already hold, and the last administrator can never be removed.
