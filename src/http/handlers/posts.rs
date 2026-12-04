@@ -194,7 +194,10 @@ pub async fn index(
         all: active_count + trashed_count,
     };
 
-    Ok(inertia::render("posts/Index", props! { posts, filters, table, counts }))
+    Ok(inertia::render(
+        "posts/Index",
+        props! { posts, filters, table, counts, trash_retention_days => Post::TRASH_RETENTION_DAYS },
+    ))
 }
 
 pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
