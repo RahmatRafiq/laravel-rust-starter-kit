@@ -19,3 +19,4 @@
 # Local AI planning notes and tool databases
 /docs/superpowers
 /sqlite_mcp_server.db
+/dist

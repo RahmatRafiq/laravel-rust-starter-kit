@@ -2,6 +2,8 @@
 
 A community starter kit for [Laravel for Rust](https://laravel.com/rust) with authentication, email verification, roles and permissions, user management, and a posts CRUD demo, on an Inertia + React + TypeScript + Tailwind + shadcn/ui frontend. It is not an official Laravel project.
 
+**Website:** https://rahmatrafiq.github.io/laravel-rust-starter-kit/
+
 ![Welcome page](.github/screenshots/welcome.webp)
 
 ## About This Starter Kit
@@ -76,6 +78,7 @@ The seeder defines the following permissions. Users with the `admin` role pass e
 | Lint / format frontend | `npm run check` / `npm run check:fix` |
 | Build assets | `npm run build` |
 | Run the scheduler locally | `cargo run -- schedule:work` |
+| Build the static landing page | `npm run build:pages` (deployed to GitHub Pages on every push to `0.x`) |
 
 `npm run dev` doesn't run the scheduler. In production, add a cron entry that runs `schedule:run` every minute, as the [scheduling docs](https://laravel.com/rust/docs/scheduling) describe.
 
