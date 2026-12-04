@@ -27,12 +27,12 @@ This starter kit builds on the official Laravel for Rust skeleton with an Inerti
 cp .env.example .env            # then point DATABASE_URL at your PostgreSQL database
 npm install
 cargo run -- key:generate
-cargo run -- migrate
+cargo run -- migrate            # offers to create the database if it doesn't exist
 cargo run -- db:seed
 npm run dev                     # server, queue worker, and Vite together
 ```
 
-If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `cargo run -- <command>`.
+Then open `http://localhost:8000`. If you have the `laravel` CLI installed, `laravel <command>` is equivalent to `cargo run -- <command>`.
 
 ### Seeded Accounts
 
