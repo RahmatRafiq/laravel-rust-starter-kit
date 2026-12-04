@@ -9,7 +9,7 @@ import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import PostsLayout from '@/layouts/PostsLayout';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import type { Paginator, PostCounts, PostRow, PostView, TableQuery } from '@/types';
 
 interface Props {
@@ -249,7 +249,8 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                                 </div>
                                 <SheetTitle className="pr-8 text-lg">{previewingPost.title}</SheetTitle>
                                 <SheetDescription>
-                                    By {previewingPost.author.name} · {previewingPost.created_at}
+                                    By {previewingPost.author.name} ·{' '}
+                                    {formatDate(previewingPost.created_at, { withTime: true })}
                                 </SheetDescription>
                             </SheetHeader>
 
@@ -262,12 +263,16 @@ export default function PostsIndex({ posts, filters, table, counts }: Props) {
                             <dl className="grid grid-cols-2 gap-4 px-4 text-sm">
                                 <div>
                                     <dt className="text-muted-foreground">Updated</dt>
-                                    <dd className="text-foreground">{previewingPost.updated_at}</dd>
+                                    <dd className="text-foreground">
+                                        {formatDate(previewingPost.updated_at, { withTime: true })}
+                                    </dd>
                                 </div>
                                 {previewingPost.deleted_at && (
                                     <div>
                                         <dt className="text-muted-foreground">Deleted at</dt>
-                                        <dd className="text-destructive">{previewingPost.deleted_at}</dd>
+                                        <dd className="text-destructive">
+                                            {formatDate(previewingPost.deleted_at, { withTime: true })}
+                                        </dd>
                                     </div>
                                 )}
                             </dl>

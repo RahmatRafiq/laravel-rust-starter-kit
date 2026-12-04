@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import PostsLayout from '@/layouts/PostsLayout';
 import type { CategoryRow, Paginator, TableQuery } from '@/types';
+import { formatDate } from '@/lib/utils';
 
 interface Props {
     categories: Paginator<CategoryRow>;
@@ -53,7 +54,7 @@ export default function CategoriesIndex({ categories, table, can_manage: canMana
             {
                 accessorKey: 'created_at',
                 header: 'Created',
-                cell: ({ row }) => <span className="text-muted-foreground">{row.original.created_at}</span>,
+                cell: ({ row }) => <span className="text-muted-foreground">{formatDate(row.original.created_at)}</span>,
             },
             ...(canManage
                 ? [

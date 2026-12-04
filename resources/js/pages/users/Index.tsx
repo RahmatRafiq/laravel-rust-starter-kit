@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
 import { inlineCreate } from '@/lib/inline-create';
 import type { Paginator, TableQuery, UserRole, UserRow } from '@/types';
+import { formatDate } from '@/lib/utils';
 
 interface Props {
     users: Paginator<UserRow>;
@@ -170,7 +171,7 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
             {
                 accessorKey: 'created_at',
                 header: 'Joined',
-                cell: ({ row }) => <span className="text-muted-foreground">{row.original.created_at}</span>,
+                cell: ({ row }) => <span className="text-muted-foreground">{formatDate(row.original.created_at)}</span>,
             },
             {
                 id: 'actions',
