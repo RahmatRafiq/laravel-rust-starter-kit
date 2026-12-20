@@ -2,7 +2,8 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{RolePolicy, User, UserPolicy};
+use crate::http::handlers::impersonations;
+use crate::models::{RolePolicy, SecurityEventPolicy, User, UserPolicy};
 
 pub struct HandleInertiaRequests;
 
@@ -14,10 +15,26 @@ impl inertia::Middleware for HandleInertiaRequests {
             None => None,
         };
 
+        let impersonator_id = request
+            .session()
+            .ok()
+            .and_then(|session| session.get::<i64>(impersonations::SESSION_KEY));
+        let impersonating = match impersonator_id {
+            Some(id) => User::find(id).await?.map(|admin| {
+                json!({
+                    "id": admin.id,
+                    "name": admin.name,
+                    "email": admin.email,
+                })
+            }),
+            None => None,
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             auth => json!({
                 "user": user,
+                "impersonating": impersonating,
                 "roles": abilities.as_ref().map(|abilities| abilities.roles()).unwrap_or_default(),
                 "permissions": {
                     "roles": {
@@ -26,6 +43,9 @@ impl inertia::Middleware for HandleInertiaRequests {
                     },
                     "users": {
                         "view": request.can(UserPolicy::view_any, ()).await?,
+                    },
+                    "security": {
+                        "view": request.can(SecurityEventPolicy::view_any, ()).await?,
                     },
                     "list": abilities.as_ref().map(|abilities| abilities.permission_names()).unwrap_or_default(),
                 },

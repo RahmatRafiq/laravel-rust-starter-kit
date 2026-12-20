@@ -1,0 +1,37 @@
+# Security Policy
+
+## Scope of Built-In Safeguards
+
+This starter kit provides **application-layer audit trails and baseline preventive safeguards**. Specifically, it covers:
+
+- **Application audit trail (`security_events`):** Records login success/failure/rate limits, `403` authorization denials (excluding CSRF `TokenMismatch`), role assignments, role permission changes, user creation/deletion, dev-only impersonation start/stop, CSV export requests/completions/denials, and CSV import completions.
+- **Metadata sanitization:** `SecurityEvent::record(...)` and the `RecordSecurityEvent` job recursively strip sensitive keys (`password`, `token`, `secret`, `cookie`, `authorization`, `credential`, `api_key`, `csrf`, `session`, `raw_body`, `body`) and never store raw request bodies or exported/imported row contents.
+- **Centralized `403` capture:** A single `web` middleware (`record_authorization_denials`) logs authorization denials from both handler `authorize(...)` calls and `#[validate(authorize(...))]` form hooks.
+- **Alerting & retention:** Scheduled tasks detect spikes in failed logins, rate limits, and authorization denials (emailing administrators with per-window deduplication) and prune events older than `SECURITY_RETENTION_DAYS` (default `90`).
+- **Dev-only impersonation:** Restricted to `APP_ENV=local` and `APP_ENV=testing`, limited to administrators, forbids targeting yourself or other administrators, and always logs start/stop events.
+- **Tracked CSV exports:** Requires per-table permissions (`users.export`, `posts.export`), enforces `SECURITY_EXPORT_MAX_ROWS`, excludes `password` and `remember_token`, masks user email addresses by default, and prefixes spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) to mitigate CSV injection.
+- **Framework defaults:** Bcrypt password hashing, session CSRF protection, rate-limited login and password reset endpoints, and policy-based RBAC with privilege-escalation guards.
+
+## What Is Not Covered
+
+Be honest about what this kit cannot protect against on its own:
+
+- **Direct database access outside the application** — queries run through `psql`, SQL clients, database dumps/backups, compromised database credentials, or host/container shell access bypass application middleware, policies, and `security_events` completely.
+- **Not a data-loss-prevention ("anti data theft") guarantee** — application-level logging and masking reduce accidental exposure and improve traceability, but they do not prevent a determined attacker or privileged insider with server, network, or database access from reading or exfiltrating data.
+- **Infrastructure & operational security** — TLS termination, firewall rules, least-privilege PostgreSQL roles, database-level auditing (e.g., `pgaudit`), backup encryption, secret management, and dependency patching remain your responsibility.
+
+## Production Checklist
+
+Before deploying an application built from this starter kit:
+
+- Set `APP_ENV=production` and `APP_DEBUG=false`.
+- Generate a unique `APP_KEY` and never commit `.env`.
+- **Never** run the development seeder or keep the default seeded accounts (`admin@example.com`, `test@example.com`, password `password`) in production.
+- Configure a real mail transport (e.g., `MAIL_MAILER=resend` and `RESEND_API_KEY`) so verification, password reset, and security spike alerts are delivered.
+- Run a queue worker (`queue:work`) so `RecordSecurityEvent` jobs are persisted promptly, and schedule `schedule:run` every minute via cron so spike alerts and retention pruning run.
+- Review `SERVER_IDLE_TIMEOUT`, `DB_STICKY`, and trusted proxy headers for your reverse proxy or load balancer setup.
+
+## Reporting a Vulnerability
+
+- **Starter kit vulnerabilities:** Please report them privately through this repository's [Security tab](https://github.com/RahmatRafiq/laravel-rust-starter-kit/security) (GitHub Security Advisories) rather than opening a public issue.
+- **Upstream `laravel-rust` framework vulnerabilities:** Report them to Taylor Otwell at [taylor@laravel.com](mailto:taylor@laravel.com).

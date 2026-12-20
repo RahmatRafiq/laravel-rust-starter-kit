@@ -194,9 +194,14 @@ pub async fn index(
         all: active_count + trashed_count,
     };
 
+    let can = serde_json::json!({
+        "create": user.can(PostPolicy::create, ()).await?,
+        "export": user.can(PostPolicy::export, ()).await?,
+    });
+
     Ok(inertia::render(
         "posts/Index",
-        props! { posts, filters, table, counts, trash_retention_days => Post::TRASH_RETENTION_DAYS },
+        props! { posts, filters, table, counts, trash_retention_days => Post::TRASH_RETENTION_DAYS, can },
     ))
 }
 

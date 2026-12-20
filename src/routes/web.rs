@@ -6,8 +6,8 @@ use crate::http::handlers::auth::{
     email_verification_links, password_reset_links, password_resets, registrations, sessions,
 };
 use crate::http::handlers::{
-    categories, dashboard, permissions, posts, purged_posts, restored_posts, roles, settings, user_roles, users,
-    welcome,
+    categories, dashboard, impersonations, permissions, post_exports, post_imports, posts, purged_posts,
+    restored_posts, roles, security_events, settings, user_exports, user_imports, user_roles, users, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/settings/appearance", settings::appearance::edit);
 
+        route.delete("/impersonation", impersonations::destroy);
         route.post("/logout", sessions::destroy);
     });
 
@@ -60,6 +61,8 @@ pub fn routes(route: &mut Router) {
             route.get("/dashboard", dashboard::show);
 
             route.get("/posts", posts::index);
+            route.get("/posts/export", post_exports::index);
+            route.post("/posts/import", post_imports::store);
             route.get("/posts/create", posts::create);
             route.post("/posts", posts::store);
             route.get("/posts/{post}/edit", posts::edit);
@@ -84,12 +87,17 @@ pub fn routes(route: &mut Router) {
             route.post("/permissions", permissions::store);
 
             route.get("/users", users::index);
+            route.get("/users/export", user_exports::index);
+            route.post("/users/import", user_imports::store);
             route.get("/users/create", users::create);
             route.post("/users", users::store);
             route.get("/users/{user}/edit", users::edit);
             route.patch("/users/{user}", users::update);
             route.delete("/users/{user}", users::destroy);
             route.put("/users/{user}/roles", user_roles::update);
+            route.post("/users/{user}/impersonate", impersonations::store);
+
+            route.get("/security", security_events::index);
         });
 
     route.fallback(async || laravel::abort(404));

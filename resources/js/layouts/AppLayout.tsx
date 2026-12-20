@@ -11,6 +11,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Settings,
+    ShieldAlert,
     ShieldCheck,
     Users,
     X,
@@ -18,6 +19,7 @@ import {
 import { type ReactNode, useState } from 'react';
 
 import { AppearanceToggle } from '@/components/AppearanceToggle';
+import { ImpersonationBanner } from '@/components/ImpersonationBanner';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -64,6 +66,9 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
         ...(auth.permissions?.users.view
             ? [{ label: 'Users', href: '/users', matchPrefixes: ['/users'], icon: Users }]
             : []),
+        ...(auth.permissions?.security.view
+            ? [{ label: 'Security', href: '/security', matchPrefixes: ['/security'], icon: ShieldAlert }]
+            : []),
         { label: 'Settings', href: '/settings/profile', matchPrefixes: ['/settings'], icon: Settings },
     ];
 
@@ -84,6 +89,8 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
     return (
         <>
             <Head title={title} />
+
+            <ImpersonationBanner />
 
             <div className="flex min-h-dvh flex-col bg-muted/40 lg:flex-row">
                 <aside

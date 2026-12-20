@@ -1,8 +1,9 @@
 import { Link, router } from '@inertiajs/react';
-import { Archive, ArchiveRestore, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, Eye, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CsvImportDialog } from '@/components/CsvImportDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
@@ -20,7 +21,13 @@ interface Props {
     table: TableQuery;
     counts: PostCounts;
     trash_retention_days: number;
+    can: {
+        create: boolean;
+        export: boolean;
+    };
 }
+
+const POSTS_SAMPLE_CSV = 'title,body,category,published\nHello World,"Post content",Rust,true';
 
 function PostStatusBadge({ post }: { post: PostRow }) {
     if (post.deleted_at) {
@@ -29,10 +36,24 @@ function PostStatusBadge({ post }: { post: PostRow }) {
     return post.published ? <Badge variant="default">Published</Badge> : <Badge variant="secondary">Draft</Badge>;
 }
 
-export default function PostsIndex({ posts, filters, table, counts, trash_retention_days }: Props) {
+export default function PostsIndex({ posts, filters, table, counts, trash_retention_days, can }: Props) {
     // Kept separate from `previewOpen` so the sheet still has content while it animates closed.
     const [previewingPost, setPreviewingPost] = useState<PostRow | null>(null);
     const [previewOpen, setPreviewOpen] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
+
+    function exportPosts() {
+        const url = new URL(window.location.href);
+        const params = new URLSearchParams();
+        for (const key of ['view', 'search', 'sort', 'direction']) {
+            const value = url.searchParams.get(key);
+            if (value) {
+                params.set(key, value);
+            }
+        }
+        const query = params.toString();
+        window.location.href = query ? `/posts/export?${query}` : '/posts/export';
+    }
 
     const openPreview = useCallback((post: PostRow) => {
         setPreviewingPost(post);
@@ -235,13 +256,38 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
                               : 'No posts found.'
                     }
                     toolbar={
-                        <Button asChild size="sm">
-                            <Link href="/posts/create" prefetch>
-                                <Plus />
-                                New post
-                            </Link>
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {can.export && (
+                                <Button type="button" variant="outline" size="sm" onClick={exportPosts}>
+                                    <Download />
+                                    Export CSV
+                                </Button>
+                            )}
+                            {can.create && (
+                                <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                                    <Upload />
+                                    Import CSV
+                                </Button>
+                            )}
+                            {can.create && (
+                                <Button asChild size="sm">
+                                    <Link href="/posts/create" prefetch>
+                                        <Plus />
+                                        New post
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
                     }
+                />
+
+                <CsvImportDialog
+                    open={importOpen}
+                    onOpenChange={setImportOpen}
+                    title="Import posts from CSV"
+                    description="Upload a CSV file containing post rows. Valid rows are imported and invalid rows are reported below."
+                    action="/posts/import"
+                    sampleCsv={POSTS_SAMPLE_CSV}
                 />
 
                 <Sheet open={previewOpen} onOpenChange={setPreviewOpen}>

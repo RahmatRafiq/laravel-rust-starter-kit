@@ -22,6 +22,9 @@ impl Permission {
     pub const USERS_MANAGE_ROLES: &str = "users.manage_roles";
     pub const POSTS_MANAGE: &str = "posts.manage";
     pub const POSTS_FORCE_DELETE: &str = "posts.force_delete";
+    pub const SECURITY_VIEW: &str = "security.view";
+    pub const USERS_EXPORT: &str = "users.export";
+    pub const POSTS_EXPORT: &str = "posts.export";
 }
 
 #[factory(Permission)]

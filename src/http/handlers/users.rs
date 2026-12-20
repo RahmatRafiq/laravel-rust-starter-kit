@@ -6,10 +6,12 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
+use laravel::validation::ValidRequest;
 use serde::Serialize;
+use serde_json::json;
 
 use crate::http::table::TableQuery;
-use crate::models::{Role, User, UserPolicy};
+use crate::models::{Role, SecurityEvent, User, UserPolicy};
 
 #[derive(Serialize)]
 struct RoleOption {
@@ -30,6 +32,7 @@ impl From<&Role> for RoleOption {
 struct UserAbilities {
     update: bool,
     delete: bool,
+    impersonate: bool,
 }
 
 #[derive(Serialize)]
@@ -103,6 +106,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query
             UserAbilities {
                 update: user.can(UserPolicy::update, target).await?,
                 delete: user.can(UserPolicy::delete, target).await?,
+                impersonate: user.can(UserPolicy::impersonate, target).await?,
             },
         );
     }
@@ -120,6 +124,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query
     let can = serde_json::json!({
         "create": user.can(UserPolicy::create, ()).await?,
         "manage_roles": user.can(UserPolicy::manage_roles, ()).await?,
+        "export": user.can(UserPolicy::export, ()).await?,
     });
     let roles: Vec<RoleOption> = Role::query()
         .order_by(Role::name.asc())
@@ -141,9 +146,10 @@ pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result
 /// New users get an unguessable password and a link to choose their own, so
 /// the administrator never knows it.
 pub async fn store(
+    Authenticated(actor): Authenticated<User>,
     passwords: Passwords<User>,
     verification: EmailVerification<User>,
-    Valid(form): Valid<StoreUser>,
+    form: ValidRequest<StoreUser>,
 ) -> laravel::Result<Redirect> {
     let user = create!(User {
         name: &form.name,
@@ -155,6 +161,19 @@ pub async fn store(
 
     passwords.send_reset_link(&form.email).await?;
     verification.send_link(&user).await?;
+
+    SecurityEvent::record(SecurityEvent::USER_CREATED)
+        .user(&actor)
+        .target_user(&user)
+        .subject(&user.email)
+        .request(form.request())
+        .metadata(json!({
+            "name": &user.name,
+            "email": &user.email,
+            "verified": form.verified,
+        }))
+        .dispatch()
+        .await?;
 
     inertia::flash(
         "toast",
@@ -199,10 +218,31 @@ pub async fn update(
     Ok(redirect!(index))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, target: User) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    target: User,
+    request: Request,
+) -> laravel::Result<Redirect> {
     user.authorize(UserPolicy::delete, &target).await?;
 
+    let deleted_user_id = target.id;
+    let deleted_name = target.name.clone();
+    let deleted_email = target.email.clone();
+
     target.delete().await?;
+
+    SecurityEvent::record(SecurityEvent::USER_DELETED)
+        .user(&user)
+        .target_user_id(None)
+        .subject(&deleted_email)
+        .request(&request)
+        .metadata(json!({
+            "deleted_user_id": deleted_user_id,
+            "name": deleted_name,
+            "email": deleted_email,
+        }))
+        .dispatch()
+        .await?;
 
     inertia::flash(
         "toast",
