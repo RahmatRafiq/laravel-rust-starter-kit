@@ -106,7 +106,9 @@ function SecuritySeveritySheetBody({
         <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
                 {errorMessage && (
-                    <div className="rounded-md bg-red-600 px-3 py-2 text-sm text-white">{errorMessage}</div>
+                    <div className="rounded-md border border-rose-200 bg-rose-100 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                        {errorMessage}
+                    </div>
                 )}
 
                 <div className="divide-y rounded-lg border">
