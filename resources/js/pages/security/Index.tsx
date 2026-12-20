@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
-import { DatePicker } from '@/components/ui/date-picker';
+import { DateRangePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
@@ -244,7 +244,7 @@ export default function SecurityIndex({
                     </Card>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1.25fr)_minmax(240px,1.5fr)_auto]">
                     <div className="flex flex-col gap-1.5">
                         <Label>Severity</Label>
                         <Combobox
@@ -282,22 +282,12 @@ export default function SecurityIndex({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <Label>From</Label>
-                        <DatePicker
-                            value={filters.from ?? ''}
-                            placeholder="Start date"
+                        <Label>Date range</Label>
+                        <DateRangePicker
+                            value={{ from: filters.from, to: filters.to }}
+                            placeholder="Select date range"
                             allowClear
-                            onValueChange={(value) => applyFilters({ from: value || null })}
-                        />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                        <Label>To</Label>
-                        <DatePicker
-                            value={filters.to ?? ''}
-                            placeholder="End date"
-                            allowClear
-                            onValueChange={(value) => applyFilters({ to: value || null })}
+                            onValueChange={({ from, to }) => applyFilters({ from, to })}
                         />
                     </div>
 
