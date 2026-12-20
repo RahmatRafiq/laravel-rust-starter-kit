@@ -59,12 +59,24 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
         setPreviewingPost(post);
         setPreviewOpen(true);
     }, []);
+    const [trashingPost, setTrashingPost] = useState<PostRow | null>(null);
+    const [trashing, setTrashing] = useState(false);
     const [deletingPost, setDeletingPost] = useState<PostRow | null>(null);
     const [deleting, setDeleting] = useState(false);
 
-    const moveToTrash = useCallback((post: PostRow) => {
-        router.delete(`/posts/${post.id}`, { preserveScroll: true });
-    }, []);
+    const confirmTrashPost = useCallback(() => {
+        if (!trashingPost) {
+            return;
+        }
+        setTrashing(true);
+        router.delete(`/posts/${trashingPost.id}`, {
+            preserveScroll: true,
+            onFinish: () => {
+                setTrashing(false);
+                setTrashingPost(null);
+            },
+        });
+    }, [trashingPost]);
 
     const restorePost = useCallback((post: PostRow) => {
         router.post(`/posts/${post.id}/restore`, {}, { preserveScroll: true });
@@ -151,7 +163,7 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
                                             variant="ghost"
                                             size="sm"
                                             className="text-destructive hover:text-destructive"
-                                            onClick={() => moveToTrash(post)}
+                                            onClick={() => setTrashingPost(post)}
                                         >
                                             <Archive />
                                             Trash
@@ -190,7 +202,7 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
                 },
             },
         ],
-        [moveToTrash, openPreview, restorePost],
+        [openPreview, restorePost],
     );
 
     const tabs: { key: PostView; label: string; count: number }[] = [
@@ -343,6 +355,25 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
                         </SheetContent>
                     )}
                 </Sheet>
+
+                <ConfirmDialog
+                    open={trashingPost !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setTrashingPost(null);
+                        }
+                    }}
+                    title="Move post to trash?"
+                    description={
+                        trashingPost
+                            ? `"${trashingPost.title}" will be moved to trash and permanently deleted after ${trash_retention_days} days unless restored.`
+                            : ''
+                    }
+                    confirmLabel="Move to trash"
+                    variant="destructive"
+                    processing={trashing}
+                    onConfirm={confirmTrashPost}
+                />
 
                 <ConfirmDialog
                     open={deletingPost !== null}

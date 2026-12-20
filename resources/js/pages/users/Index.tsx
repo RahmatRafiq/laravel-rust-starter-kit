@@ -31,6 +31,8 @@ const USERS_SAMPLE_CSV = 'name,email,verified\nJane Doe,jane@example.com,true';
 export default function UsersIndex({ users, roles, table, can }: Props) {
     const [deletingUser, setDeletingUser] = useState<UserRow | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [impersonatingUser, setImpersonatingUser] = useState<UserRow | null>(null);
+    const [impersonating, setImpersonating] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
     const [pendingRoles, setPendingRoles] = useState<Record<number, number[]>>({});
     const [savingUserId, setSavingUserId] = useState<number | null>(null);
@@ -60,6 +62,23 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
                 setDeletingUser(null);
             },
         });
+    }
+
+    function confirmImpersonateUser() {
+        if (!impersonatingUser) {
+            return;
+        }
+        setImpersonating(true);
+        router.post(
+            `/users/${impersonatingUser.id}/impersonate`,
+            {},
+            {
+                onFinish: () => {
+                    setImpersonating(false);
+                    setImpersonatingUser(null);
+                },
+            },
+        );
     }
 
     const roleIdsOf = useCallback(
@@ -230,7 +249,7 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() => router.post(`/users/${user.id}/impersonate`)}
+                                    onClick={() => setImpersonatingUser(user)}
                                 >
                                     <UserCheck />
                                     Impersonate
@@ -334,6 +353,25 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
                 confirmLabel="Delete user"
                 processing={deleting}
                 onConfirm={confirmDeleteUser}
+            />
+
+            <ConfirmDialog
+                open={impersonatingUser !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setImpersonatingUser(null);
+                    }
+                }}
+                title="Impersonate user?"
+                description={
+                    impersonatingUser
+                        ? `You will switch into ${impersonatingUser.name} (${impersonatingUser.email})'s session. This action is recorded in Security Events.`
+                        : ''
+                }
+                confirmLabel="Start impersonating"
+                variant="default"
+                processing={impersonating}
+                onConfirm={confirmImpersonateUser}
             />
         </AppLayout>
     );
