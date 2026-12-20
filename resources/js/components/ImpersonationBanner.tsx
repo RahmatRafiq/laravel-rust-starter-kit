@@ -22,7 +22,7 @@ export function ImpersonationBanner() {
     return (
         <div
             role="status"
-            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-sm text-amber-950 dark:text-amber-100"
+            className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-amber-600 bg-amber-500 px-4 py-2 text-sm text-zinc-950"
         >
             <div className="flex items-center gap-2">
                 <UserCheck className="size-4 shrink-0" />
@@ -38,7 +38,7 @@ export function ImpersonationBanner() {
                 size="sm"
                 disabled={stopping}
                 onClick={stopImpersonating}
-                className="h-7 border-amber-600/40 bg-background/80 text-xs hover:bg-background"
+                className="h-7 border-zinc-950/20 bg-zinc-950 text-xs text-white hover:bg-zinc-800 hover:text-white"
             >
                 <LogOut className="size-3.5" />
                 {stopping ? 'Stopping...' : 'Stop impersonating'}
