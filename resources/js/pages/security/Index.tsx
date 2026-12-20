@@ -23,7 +23,7 @@ interface Props {
 }
 
 function eventBadgeVariant(event: string): 'destructive' | 'outline' | 'secondary' {
-    if (event === 'authz.denied' || event === 'auth.rate_limited') {
+    if (event === 'authz.denied' || event === 'auth.rate_limited' || event === 'export.denied') {
         return 'destructive';
     }
     if (event === 'auth.login_failed') {
