@@ -137,12 +137,25 @@ pub async fn index(
     .filter(visible());
 
     if let Some(term) = table.search.as_deref() {
-        query = query.filter(
-            Post::title.contains(term)
-                | Post::body.contains(term)
-                | Post::user.exists_where(User::name.contains(term))
-                | Post::category.exists_where(Category::name.contains(term)),
-        );
+        let mut condition = Post::title.contains(term)
+            | Post::body.contains(term)
+            | Post::user.exists_where(User::name.contains(term))
+            | Post::category.exists_where(Category::name.contains(term));
+
+        let lower = term.trim().to_ascii_lowercase();
+        if lower.len() >= 3 {
+            if "published".starts_with(&lower) {
+                condition = condition | (Post::published.eq(true) & Post::deleted_at.is_null());
+            }
+            if "draft".starts_with(&lower) {
+                condition = condition | (Post::published.eq(false) & Post::deleted_at.is_null());
+            }
+            if "trashed".starts_with(&lower) {
+                condition = condition | Post::deleted_at.is_not_null();
+            }
+        }
+
+        query = query.filter(condition);
     }
 
     if let Some(order) = table.order(&["title", "published", "created_at"]) {

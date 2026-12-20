@@ -7,7 +7,6 @@ import { CsvImportDialog } from '@/components/CsvImportDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
-import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import PostsLayout from '@/layouts/PostsLayout';
 import { cn, formatDate } from '@/lib/utils';
@@ -68,15 +67,21 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
         if (!trashingPost) {
             return;
         }
+        const postId = trashingPost.id;
         setTrashing(true);
-        router.delete(`/posts/${trashingPost.id}`, {
+        router.delete(`/posts/${postId}`, {
             preserveScroll: true,
+            onSuccess: () => {
+                if (previewingPost?.id === postId) {
+                    setPreviewOpen(false);
+                }
+            },
             onFinish: () => {
                 setTrashing(false);
                 setTrashingPost(null);
             },
         });
-    }, [trashingPost]);
+    }, [previewingPost, trashingPost]);
 
     const restorePost = useCallback((post: PostRow) => {
         router.post(`/posts/${post.id}/restore`, {}, { preserveScroll: true });
@@ -246,8 +251,6 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
                         );
                     })}
                 </div>
-
-                <Separator />
 
                 {filters.view === 'trashed' && (
                     <p className="text-sm text-muted-foreground">
