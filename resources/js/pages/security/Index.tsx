@@ -3,7 +3,7 @@ import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { DetailGrid } from '@/components/DetailGrid';
-import { SecuritySeveritySheet, severityBadgeProps, severityLabel } from '@/components/SecuritySeveritySheet';
+import { SecuritySeveritySheet, severityBadgeVariant, severityLabel } from '@/components/SecuritySeveritySheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -111,23 +111,16 @@ export default function SecurityIndex({
             {
                 accessorKey: 'severity',
                 header: 'Severity',
-                cell: ({ row }) => {
-                    const badge = severityBadgeProps(row.original.severity);
-                    return (
-                        <Badge variant={badge.variant} className={badge.className}>
-                            {severityLabel(row.original.severity)}
-                        </Badge>
-                    );
-                },
+                cell: ({ row }) => (
+                    <Badge variant={severityBadgeVariant(row.original.severity)} className="capitalize">
+                        {severityLabel(row.original.severity)}
+                    </Badge>
+                ),
             },
             {
                 accessorKey: 'event',
                 header: 'Event',
-                cell: ({ row }) => (
-                    <Badge variant="outline" className="font-mono text-xs">
-                        {row.original.event}
-                    </Badge>
-                ),
+                cell: ({ row }) => <span className="font-mono text-xs text-foreground">{row.original.event}</span>,
             },
             {
                 id: 'actor',
@@ -238,7 +231,7 @@ export default function SecurityIndex({
                     <Card className="gap-2 py-4">
                         <CardHeader className="px-4">
                             <CardDescription>Warnings (24h)</CardDescription>
-                            <CardTitle className="text-2xl tabular-nums text-amber-600 dark:text-amber-400">
+                            <CardTitle className="text-2xl tabular-nums text-foreground">
                                 {summary.warning_24h}
                             </CardTitle>
                         </CardHeader>

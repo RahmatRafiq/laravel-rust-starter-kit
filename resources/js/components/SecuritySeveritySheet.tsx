@@ -20,27 +20,16 @@ export function severityLabel(severity: string): string {
     return severity.charAt(0).toUpperCase() + severity.slice(1);
 }
 
-export function severityBadgeProps(severity: string): {
-    variant: 'destructive' | 'outline' | 'secondary';
-    className: string;
-} {
+export function severityBadgeVariant(severity: string): 'destructive' | 'high' | 'warning' | 'info' {
     switch (severity) {
         case 'critical':
-            return { variant: 'destructive', className: 'capitalize' };
+            return 'destructive';
         case 'high':
-            return {
-                variant: 'outline',
-                className:
-                    'border-orange-500/40 bg-orange-500/10 text-orange-700 capitalize dark:border-orange-400/40 dark:bg-orange-400/10 dark:text-orange-300',
-            };
+            return 'high';
         case 'warning':
-            return {
-                variant: 'outline',
-                className:
-                    'border-amber-500/40 bg-amber-500/10 text-amber-700 capitalize dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300',
-            };
+            return 'warning';
         default:
-            return { variant: 'secondary', className: 'capitalize' };
+            return 'info';
     }
 }
 
@@ -117,9 +106,7 @@ function SecuritySeveritySheetBody({
         <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
                 {errorMessage && (
-                    <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                        {errorMessage}
-                    </div>
+                    <div className="rounded-md bg-red-600 px-3 py-2 text-sm text-white">{errorMessage}</div>
                 )}
 
                 <div className="divide-y rounded-lg border">
@@ -127,7 +114,6 @@ function SecuritySeveritySheetBody({
                         const selected = draft[rule.event] ?? rule.severity;
                         const isCustom = selected !== rule.default_severity;
                         const isDirty = selected !== rule.severity;
-                        const badge = severityBadgeProps(selected);
 
                         return (
                             <div
@@ -142,15 +128,16 @@ function SecuritySeveritySheetBody({
                                         <span className="truncate font-mono text-xs font-medium text-foreground">
                                             {rule.event}
                                         </span>
-                                        {isCustom && (
-                                            <Badge variant="outline" className="text-[10px]">
-                                                Custom
-                                            </Badge>
-                                        )}
                                     </div>
                                     <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-                                        <span>Default: {severityLabel(rule.default_severity)}</span>
-                                        <Badge variant={badge.variant} className={cn('text-[10px]', badge.className)}>
+                                        <span>
+                                            Default: {severityLabel(rule.default_severity)}
+                                            {isCustom && ' · Customized'}
+                                        </span>
+                                        <Badge
+                                            variant={severityBadgeVariant(selected)}
+                                            className="text-[10px] capitalize"
+                                        >
                                             {severityLabel(selected)}
                                         </Badge>
                                     </div>
