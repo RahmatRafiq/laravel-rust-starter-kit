@@ -6,8 +6,8 @@ use crate::http::handlers::auth::{
     email_verification_links, password_reset_links, password_resets, registrations, sessions,
 };
 use crate::http::handlers::{
-    categories, dashboard, impersonations, permissions, post_exports, posts, purged_posts, restored_posts, roles,
-    security_events, settings, user_exports, user_roles, users, welcome,
+    categories, dashboard, impersonations, permissions, post_exports, post_imports, posts, purged_posts,
+    restored_posts, roles, security_events, settings, user_exports, user_imports, user_roles, users, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -62,6 +62,7 @@ pub fn routes(route: &mut Router) {
 
             route.get("/posts", posts::index);
             route.get("/posts/export", post_exports::index);
+            route.post("/posts/import", post_imports::store);
             route.get("/posts/create", posts::create);
             route.post("/posts", posts::store);
             route.get("/posts/{post}/edit", posts::edit);
@@ -87,6 +88,7 @@ pub fn routes(route: &mut Router) {
 
             route.get("/users", users::index);
             route.get("/users/export", user_exports::index);
+            route.post("/users/import", user_imports::store);
             route.get("/users/create", users::create);
             route.post("/users", users::store);
             route.get("/users/{user}/edit", users::edit);
