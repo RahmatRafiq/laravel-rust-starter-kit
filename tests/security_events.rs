@@ -300,6 +300,7 @@ async fn record_security_event_job_sanitizes_sensitive_metadata_and_dispatches_t
     // Direct job execution also strips sensitive keys as defense-in-depth.
     app.job(RecordSecurityEvent {
         event: SecurityEvent::AUTHZ_DENIED.to_owned(),
+        severity: None,
         user_id: None,
         target_user_id: None,
         subject: Some("GET /secret".to_owned()),
@@ -370,6 +371,7 @@ async fn record_security_event_job_handles_deleted_user_foreign_keys_gracefully(
 ) -> laravel::Result<()> {
     app.job(RecordSecurityEvent {
         event: SecurityEvent::USER_DELETED.to_owned(),
+        severity: None,
         user_id: Some(999_999),
         target_user_id: Some(888_888),
         subject: Some("gone@example.com".to_owned()),
@@ -403,6 +405,235 @@ async fn security_events_page_handles_max_date_filter_without_error(app: Applica
         .assert_ok()
         .assert_inertia()
         .component("security/Index");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn record_security_event_assigns_default_severity_and_supports_override(
+    _app: Application,
+) -> laravel::Result<()> {
+    let cases = [
+        (
+            SecurityEvent::ROLE_PERMISSIONS_CHANGED,
+            SecurityEvent::SEVERITY_CRITICAL,
+        ),
+        (SecurityEvent::AUTHZ_DENIED, SecurityEvent::SEVERITY_HIGH),
+        (SecurityEvent::AUTH_LOGIN_FAILED, SecurityEvent::SEVERITY_WARNING),
+        (SecurityEvent::AUTH_LOGIN_SUCCESS, SecurityEvent::SEVERITY_INFO),
+    ];
+
+    for (event, expected_severity) in cases {
+        SecurityEvent::record(event).dispatch().await?;
+
+        let stored = SecurityEvent::first_where(SecurityEvent::event.eq(event))
+            .await?
+            .expect("event persisted");
+        assert_eq!(stored.severity, expected_severity, "default severity for {event}");
+    }
+
+    SecurityEvent::record(SecurityEvent::AUTH_LOGIN_SUCCESS)
+        .severity(SecurityEvent::SEVERITY_CRITICAL)
+        .subject("vip-login")
+        .dispatch()
+        .await?;
+
+    let overridden = SecurityEvent::first_where(SecurityEvent::subject.eq("vip-login"))
+        .await?
+        .expect("overridden event persisted");
+    assert_eq!(overridden.severity, SecurityEvent::SEVERITY_CRITICAL);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn security_events_page_filters_by_severity_and_computes_24h_summary(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let now = laravel::now();
+
+    create!(SecurityEvent::factory() {
+        event: SecurityEvent::ROLE_PERMISSIONS_CHANGED,
+        severity: SecurityEvent::SEVERITY_CRITICAL,
+        created_at: now.minus(1.hours()).timestamp(),
+    })
+    .await?;
+    create!(SecurityEvent::factory() {
+        event: SecurityEvent::AUTHZ_DENIED,
+        severity: SecurityEvent::SEVERITY_HIGH,
+        created_at: now.minus(2.hours()).timestamp(),
+    })
+    .await?;
+    create!(SecurityEvent::factory() {
+        event: SecurityEvent::AUTH_LOGIN_FAILED,
+        severity: SecurityEvent::SEVERITY_WARNING,
+        created_at: now.minus(3.hours()).timestamp(),
+    })
+    .await?;
+    create!(SecurityEvent::factory() {
+        event: SecurityEvent::AUTH_LOGIN_SUCCESS,
+        severity: SecurityEvent::SEVERITY_INFO,
+        created_at: now.minus(4.hours()).timestamp(),
+    })
+    .await?;
+    // Older than 24h: included in table total, excluded from 24h summary cards.
+    create!(SecurityEvent::factory() {
+        event: SecurityEvent::AUTHZ_DENIED,
+        severity: SecurityEvent::SEVERITY_HIGH,
+        created_at: now.minus(2.days()).timestamp(),
+    })
+    .await?;
+
+    app.get("/security")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("events.total", 5)
+        .equals("summary.total_24h", 4)
+        .equals("summary.critical_high_24h", 2)
+        .equals("summary.warning_24h", 1)
+        .equals("summary.denied_24h", 1)
+        .equals("can.manage", true)
+        .has("severity_rules");
+
+    app.get(format!("/security?severity={}", SecurityEvent::SEVERITY_HIGH))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("events.total", 2)
+        .equals("events.data.0.severity", SecurityEvent::SEVERITY_HIGH);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admin_can_update_and_reset_severity_rules_with_audit_trail(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEvent::AUTH_LOGIN_FAILED, "severity": SecurityEvent::SEVERITY_CRITICAL },
+                { "event": SecurityEvent::AUTH_LOGIN_SUCCESS, "severity": SecurityEvent::SEVERITY_WARNING },
+            ]
+        }))
+        .await
+        .assert_redirect_to("/security");
+
+    let audit = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::SECURITY_SEVERITY_CHANGED))
+        .await?
+        .expect("severity change audit event recorded");
+    assert_eq!(audit.user_id, Some(admin.id));
+    assert_eq!(audit.severity, SecurityEvent::SEVERITY_HIGH);
+    assert_eq!(audit.metadata["changes"].as_array().map(Vec::len), Some(2));
+
+    // Subsequent events automatically use the configured override.
+    SecurityEvent::record(SecurityEvent::AUTH_LOGIN_FAILED)
+        .subject("after-rule-update")
+        .dispatch()
+        .await?;
+
+    let updated = SecurityEvent::first_where(SecurityEvent::subject.eq("after-rule-update"))
+        .await?
+        .expect("event after rule update persisted");
+    assert_eq!(updated.severity, SecurityEvent::SEVERITY_CRITICAL);
+
+    app.delete("/security/severities")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/security");
+
+    SecurityEvent::record(SecurityEvent::AUTH_LOGIN_FAILED)
+        .subject("after-rule-reset")
+        .dispatch()
+        .await?;
+
+    let reset_event = SecurityEvent::first_where(SecurityEvent::subject.eq("after-rule-reset"))
+        .await?
+        .expect("event after rule reset persisted");
+    assert_eq!(reset_event.severity, SecurityEvent::SEVERITY_WARNING);
+
+    let reset_audits = SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(SecurityEvent::SECURITY_SEVERITY_CHANGED))
+        .order_by(SecurityEvent::id.asc())
+        .get()
+        .await?;
+    assert_eq!(reset_audits.len(), 2);
+    assert_eq!(reset_audits[1].metadata["reset_to_defaults"], json!(true));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn severity_rule_updates_reject_unknown_events_and_invalid_severities(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": "unknown.event", "severity": "high" }
+            ]
+        }))
+        .await
+        .assert_invalid(&["rules.0.event"]);
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEvent::AUTH_LOGIN_FAILED, "severity": "catastrophic" }
+            ]
+        }))
+        .await
+        .assert_invalid(&["rules.0.severity"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn security_view_only_users_cannot_manage_severity_rules(app: Application) -> laravel::Result<()> {
+    let view_perm = create!(Permission {
+        name: Permission::SECURITY_VIEW,
+    })
+    .await?;
+    let auditor_role = create!(Role { name: "auditor" }).await?;
+    auditor_role.permissions().attach(&view_perm).await?;
+
+    let auditor = User::factory().create().await?;
+    auditor.roles().attach(&auditor_role).await?;
+
+    app.get("/security")
+        .acting_as(&auditor)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("auth.permissions.security.view", true)
+        .equals("auth.permissions.security.manage", false)
+        .equals("can.manage", false);
+
+    app.put("/security/severities")
+        .acting_as(&auditor)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEvent::AUTH_LOGIN_FAILED, "severity": "critical" }
+            ]
+        }))
+        .await
+        .assert_forbidden();
+
+    app.delete("/security/severities")
+        .acting_as(&auditor)
+        .await
+        .assert_forbidden();
+
+    let denials = SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(SecurityEvent::AUTHZ_DENIED))
+        .get()
+        .await?;
+    assert_eq!(denials.len(), 2);
 
     Ok(())
 }

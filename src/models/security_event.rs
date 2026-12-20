@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::auth::policy;
 use laravel::http::Request;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
@@ -26,6 +28,8 @@ const SENSITIVE_KEY_PARTS: &[&str] = &[
 pub struct SecurityEvent {
     pub id: i64,
     pub event: String,
+    #[default]
+    pub severity: String,
     pub user_id: Option<i64>,
     pub target_user_id: Option<i64>,
     pub subject: Option<String>,
@@ -39,6 +43,15 @@ pub struct SecurityEvent {
     pub user: BelongsTo<Option<User>>,
     #[belongs_to(foreign_key = "target_user_id")]
     pub target_user: BelongsTo<Option<User>>,
+}
+
+#[model]
+pub struct SecurityEventSeverity {
+    pub id: i64,
+    pub event: String,
+    pub severity: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 impl SecurityEvent {
@@ -56,6 +69,19 @@ impl SecurityEvent {
     pub const EXPORT_COMPLETED: &str = "export.completed";
     pub const EXPORT_DENIED: &str = "export.denied";
     pub const IMPORT_COMPLETED: &str = "import.completed";
+    pub const SECURITY_SEVERITY_CHANGED: &str = "security.severity_changed";
+
+    pub const SEVERITY_INFO: &str = "info";
+    pub const SEVERITY_WARNING: &str = "warning";
+    pub const SEVERITY_HIGH: &str = "high";
+    pub const SEVERITY_CRITICAL: &str = "critical";
+
+    pub const SEVERITIES: &[&str] = &[
+        Self::SEVERITY_INFO,
+        Self::SEVERITY_WARNING,
+        Self::SEVERITY_HIGH,
+        Self::SEVERITY_CRITICAL,
+    ];
 
     pub const KNOWN_EVENTS: &[&str] = &[
         Self::AUTH_LOGIN_SUCCESS,
@@ -72,13 +98,61 @@ impl SecurityEvent {
         Self::EXPORT_COMPLETED,
         Self::EXPORT_DENIED,
         Self::IMPORT_COMPLETED,
+        Self::SECURITY_SEVERITY_CHANGED,
     ];
 
     pub const SPIKE_MONITORED_EVENTS: &[&str] = &[Self::AUTH_LOGIN_FAILED, Self::AUTH_RATE_LIMITED, Self::AUTHZ_DENIED];
 
+    pub fn is_valid_severity(severity: &str) -> bool {
+        Self::SEVERITIES.contains(&severity)
+    }
+
+    pub fn is_known_event(event: &str) -> bool {
+        Self::KNOWN_EVENTS.contains(&event)
+    }
+
+    pub fn default_severity(event: &str) -> &'static str {
+        match event {
+            Self::ROLE_PERMISSIONS_CHANGED => Self::SEVERITY_CRITICAL,
+            Self::AUTHZ_DENIED | Self::AUTH_RATE_LIMITED | Self::EXPORT_DENIED | Self::SECURITY_SEVERITY_CHANGED => {
+                Self::SEVERITY_HIGH
+            }
+            Self::AUTH_LOGIN_FAILED | Self::ROLE_ASSIGNED | Self::USER_DELETED | Self::IMPERSONATION_STARTED => {
+                Self::SEVERITY_WARNING
+            }
+            _ => Self::SEVERITY_INFO,
+        }
+    }
+
+    pub async fn resolve_severity(event: &str) -> laravel::Result<String> {
+        if let Some(override_row) = SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(event)).await?
+            && Self::is_valid_severity(&override_row.severity)
+        {
+            return Ok(override_row.severity);
+        }
+
+        Ok(Self::default_severity(event).to_owned())
+    }
+
+    pub async fn effective_severities() -> laravel::Result<BTreeMap<String, String>> {
+        let mut map: BTreeMap<String, String> = Self::KNOWN_EVENTS
+            .iter()
+            .map(|&event| (event.to_owned(), Self::default_severity(event).to_owned()))
+            .collect();
+
+        for row in SecurityEventSeverity::query().get().await? {
+            if Self::is_valid_severity(&row.severity) {
+                map.insert(row.event, row.severity);
+            }
+        }
+
+        Ok(map)
+    }
+
     pub fn record(event: impl Into<String>) -> SecurityEventRecorder {
         SecurityEventRecorder {
             event: event.into(),
+            severity: None,
             user_id: None,
             target_user_id: None,
             subject: None,
@@ -100,6 +174,7 @@ impl SecurityEvent {
 
 pub struct SecurityEventRecorder {
     event: String,
+    severity: Option<String>,
     user_id: Option<i64>,
     target_user_id: Option<i64>,
     subject: Option<String>,
@@ -109,6 +184,11 @@ pub struct SecurityEventRecorder {
 }
 
 impl SecurityEventRecorder {
+    pub fn severity(mut self, severity: impl Into<String>) -> Self {
+        self.severity = Some(severity.into());
+        self
+    }
+
     pub fn user_id(mut self, user_id: Option<i64>) -> Self {
         self.user_id = user_id;
         self
@@ -160,6 +240,7 @@ impl SecurityEventRecorder {
 
         RecordSecurityEvent {
             event: self.event,
+            severity: self.severity,
             user_id: self.user_id,
             target_user_id: self.target_user_id,
             subject: self.subject,
@@ -214,6 +295,10 @@ impl SecurityEventPolicy {
     pub async fn view_any(user: &User) -> laravel::Result<bool> {
         Ok(user.abilities().await?.can(Permission::SECURITY_VIEW))
     }
+
+    pub async fn manage(user: &User) -> laravel::Result<bool> {
+        Ok(user.abilities().await?.can(Permission::SECURITY_MANAGE))
+    }
 }
 
 #[factory(SecurityEvent)]
@@ -223,6 +308,7 @@ impl SecurityEventFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<SecurityEvent> {
         create!(SecurityEvent {
             event: SecurityEvent::AUTH_LOGIN_SUCCESS,
+            severity: SecurityEvent::SEVERITY_INFO,
             user_id: None::<i64>,
             target_user_id: None::<i64>,
             subject: None::<String>,

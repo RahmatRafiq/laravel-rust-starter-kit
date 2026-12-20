@@ -46,6 +46,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                     },
                     "security": {
                         "view": request.can(SecurityEventPolicy::view_any, ()).await?,
+                        "manage": request.can(SecurityEventPolicy::manage, ()).await?,
                     },
                     "list": abilities.as_ref().map(|abilities| abilities.permission_names()).unwrap_or_default(),
                 },

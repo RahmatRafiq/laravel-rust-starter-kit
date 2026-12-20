@@ -13,6 +13,7 @@ pub async fn database() -> laravel::Result<()> {
         (Permission::POSTS_MANAGE, "Edit, soft-delete, and restore any post"),
         (Permission::POSTS_FORCE_DELETE, "Permanently delete trashed posts"),
         (Permission::SECURITY_VIEW, "View security audit events"),
+        (Permission::SECURITY_MANAGE, "Configure security event severities"),
         (Permission::USERS_EXPORT, "Export users to CSV"),
         (Permission::POSTS_EXPORT, "Export posts to CSV"),
     ]

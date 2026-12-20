@@ -8,6 +8,7 @@ use crate::models::{SecurityEvent, User, sanitize_metadata};
 #[derive(Queueable)]
 pub struct RecordSecurityEvent {
     pub event: String,
+    pub severity: Option<String>,
     pub user_id: Option<i64>,
     pub target_user_id: Option<i64>,
     pub subject: Option<String>,
@@ -24,9 +25,18 @@ impl RecordSecurityEvent {
         let user_id = resolve_existing_user_id(self.user_id, "original_user_id", &mut metadata).await?;
         let target_user_id =
             resolve_existing_user_id(self.target_user_id, "original_target_user_id", &mut metadata).await?;
+        let severity = match self
+            .severity
+            .as_deref()
+            .filter(|value| SecurityEvent::is_valid_severity(value))
+        {
+            Some(value) => value.to_owned(),
+            None => SecurityEvent::resolve_severity(&self.event).await?,
+        };
 
         create!(SecurityEvent {
             event: self.event,
+            severity,
             user_id,
             target_user_id,
             subject: self.subject,

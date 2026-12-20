@@ -10,6 +10,7 @@ pub mod purged_posts;
 pub mod restored_posts;
 pub mod roles;
 pub mod security_events;
+pub mod security_severities;
 pub mod settings;
 pub mod user_exports;
 pub mod user_imports;

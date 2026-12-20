@@ -23,6 +23,7 @@ export interface AuthPermissions {
     };
     security: {
         view: boolean;
+        manage: boolean;
     };
     list: string[];
 }

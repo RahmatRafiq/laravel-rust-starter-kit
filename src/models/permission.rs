@@ -23,6 +23,7 @@ impl Permission {
     pub const POSTS_MANAGE: &str = "posts.manage";
     pub const POSTS_FORCE_DELETE: &str = "posts.force_delete";
     pub const SECURITY_VIEW: &str = "security.view";
+    pub const SECURITY_MANAGE: &str = "security.manage";
     pub const USERS_EXPORT: &str = "users.export";
     pub const POSTS_EXPORT: &str = "posts.export";
 }
