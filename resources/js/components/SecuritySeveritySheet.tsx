@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { RotateCcw } from 'lucide-react';
 import { type FormEvent, useMemo, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -53,6 +54,7 @@ function SecuritySeveritySheetBody({
     const [draft, setDraft] = useState<Record<string, SecuritySeverity>>(() => buildDraft(rules));
     const [submitting, setSubmitting] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
     const severityOptions = useMemo(
         () => severities.map((level) => ({ value: level, label: severityLabel(level) })),
@@ -98,12 +100,16 @@ function SecuritySeveritySheetBody({
                 const firstError = Object.values(errors)[0];
                 setErrorMessage(firstError ?? 'Failed to reset severity rules.');
             },
-            onFinish: () => setSubmitting(false),
+            onFinish: () => {
+                setSubmitting(false);
+                setConfirmResetOpen(false);
+            },
         });
     }
 
     return (
-        <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+        <>
+            <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
                 {errorMessage && (
                     <div className="rounded-md border border-rose-200 bg-rose-100 px-3 py-2 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300">
@@ -173,7 +179,7 @@ function SecuritySeveritySheetBody({
                     type="button"
                     variant="outline"
                     disabled={!hasCustomizedRules || submitting}
-                    onClick={handleReset}
+                    onClick={() => setConfirmResetOpen(true)}
                 >
                     <RotateCcw />
                     Reset defaults
@@ -187,7 +193,19 @@ function SecuritySeveritySheetBody({
                     </Button>
                 </div>
             </SheetFooter>
-        </form>
+            </form>
+
+            <ConfirmDialog
+                open={confirmResetOpen}
+                onOpenChange={setConfirmResetOpen}
+                title="Reset severity rules to defaults?"
+                description="This will remove all custom severity overrides and restore the default levels for future events."
+                confirmLabel="Reset defaults"
+                variant="destructive"
+                processing={submitting}
+                onConfirm={handleReset}
+            />
+        </>
     );
 }
 
