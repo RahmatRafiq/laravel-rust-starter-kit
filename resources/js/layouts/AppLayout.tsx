@@ -19,6 +19,7 @@ import {
 import { type ReactNode, useState } from 'react';
 
 import { AppearanceToggle } from '@/components/AppearanceToggle';
+import { ImpersonationBanner } from '@/components/ImpersonationBanner';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -88,6 +89,8 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
     return (
         <>
             <Head title={title} />
+
+            <ImpersonationBanner />
 
             <div className="flex min-h-dvh flex-col bg-muted/40 lg:flex-row">
                 <aside

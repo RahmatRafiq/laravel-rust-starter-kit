@@ -32,6 +32,7 @@ impl From<&Role> for RoleOption {
 struct UserAbilities {
     update: bool,
     delete: bool,
+    impersonate: bool,
 }
 
 #[derive(Serialize)]
@@ -105,6 +106,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query
             UserAbilities {
                 update: user.can(UserPolicy::update, target).await?,
                 delete: user.can(UserPolicy::delete, target).await?,
+                impersonate: user.can(UserPolicy::impersonate, target).await?,
             },
         );
     }

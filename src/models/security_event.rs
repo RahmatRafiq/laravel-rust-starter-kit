@@ -50,6 +50,8 @@ impl SecurityEvent {
     pub const ROLE_PERMISSIONS_CHANGED: &str = "role.permissions_changed";
     pub const USER_CREATED: &str = "user.created";
     pub const USER_DELETED: &str = "user.deleted";
+    pub const IMPERSONATION_STARTED: &str = "impersonation.started";
+    pub const IMPERSONATION_STOPPED: &str = "impersonation.stopped";
 
     pub const KNOWN_EVENTS: &[&str] = &[
         Self::AUTH_LOGIN_SUCCESS,
@@ -60,6 +62,8 @@ impl SecurityEvent {
         Self::ROLE_PERMISSIONS_CHANGED,
         Self::USER_CREATED,
         Self::USER_DELETED,
+        Self::IMPERSONATION_STARTED,
+        Self::IMPERSONATION_STOPPED,
     ];
 
     pub const SPIKE_MONITORED_EVENTS: &[&str] = &[Self::AUTH_LOGIN_FAILED, Self::AUTH_RATE_LIMITED, Self::AUTHZ_DENIED];

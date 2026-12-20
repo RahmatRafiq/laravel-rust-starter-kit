@@ -168,9 +168,34 @@ impl UserPolicy {
     pub async fn manage_roles(user: &User) -> laravel::Result<bool> {
         Ok(user.abilities().await?.can(Permission::USERS_MANAGE_ROLES))
     }
+
+    pub async fn impersonate(user: &User, target: &User) -> laravel::Result<Access> {
+        if !Self::impersonation_enabled() {
+            return Ok(Access::deny("Impersonation is only available in local development."));
+        }
+
+        let abilities = user.abilities().await?;
+
+        Ok(if !abilities.is_admin() {
+            Access::deny("Only administrators may impersonate users.")
+        } else if target.id == user.id {
+            Access::deny("You cannot impersonate yourself.")
+        } else if admin_ids().await?.contains(&target.id) {
+            Access::deny("Administrators cannot be impersonated.")
+        } else {
+            Access::allow()
+        })
+    }
 }
 
 impl UserPolicy {
+    pub fn impersonation_enabled() -> bool {
+        matches!(
+            laravel::config().app.env,
+            laravel::config::app::Environment::Local | laravel::config::app::Environment::Testing
+        )
+    }
+
     /// Role changes are refused as form errors on `role_ids` rather than a 403,
     /// so the reason shows next to the roles being edited.
     pub async fn role_change_error(

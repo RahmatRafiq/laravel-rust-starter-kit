@@ -6,8 +6,8 @@ use crate::http::handlers::auth::{
     email_verification_links, password_reset_links, password_resets, registrations, sessions,
 };
 use crate::http::handlers::{
-    categories, dashboard, permissions, posts, purged_posts, restored_posts, roles, security_events, settings,
-    user_roles, users, welcome,
+    categories, dashboard, impersonations, permissions, posts, purged_posts, restored_posts, roles, security_events,
+    settings, user_roles, users, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -50,6 +50,7 @@ pub fn routes(route: &mut Router) {
 
         route.get("/settings/appearance", settings::appearance::edit);
 
+        route.delete("/impersonation", impersonations::destroy);
         route.post("/logout", sessions::destroy);
     });
 
@@ -90,6 +91,7 @@ pub fn routes(route: &mut Router) {
             route.patch("/users/{user}", users::update);
             route.delete("/users/{user}", users::destroy);
             route.put("/users/{user}/roles", user_roles::update);
+            route.post("/users/{user}/impersonate", impersonations::store);
 
             route.get("/security", security_events::index);
         });

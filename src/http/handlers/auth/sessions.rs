@@ -6,7 +6,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::http::handlers::dashboard;
+use crate::http::handlers::{dashboard, impersonations};
 use crate::models::{SecurityEvent, User};
 
 #[laravel::input]
@@ -73,7 +73,26 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     Ok(Redirect::intended(dashboard::show, ()))
 }
 
-pub async fn destroy(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
+pub async fn destroy(auth: Auth<User>, inertia: Inertia, request: Request) -> laravel::Result<Redirect> {
+    if let Some(impersonator_id) = request.session()?.pull::<i64>(impersonations::SESSION_KEY) {
+        let impersonated: Option<User> = request.user().await?;
+        let actor_exists = User::find(impersonator_id).await?.is_some();
+
+        SecurityEvent::record(SecurityEvent::IMPERSONATION_STOPPED)
+            .user_id(actor_exists.then_some(impersonator_id))
+            .target_user_id(impersonated.as_ref().map(|user| user.id))
+            .subject(
+                impersonated
+                    .as_ref()
+                    .map(|user| user.email.as_str())
+                    .unwrap_or("logout"),
+            )
+            .request(&request)
+            .metadata(json!({ "reason": "logout" }))
+            .dispatch()
+            .await?;
+    }
+
     auth.logout().await?;
 
     inertia.clear_history();

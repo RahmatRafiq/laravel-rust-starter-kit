@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, UserCheck, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -207,6 +207,17 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
 
                     return (
                         <div className="flex items-center justify-end gap-1">
+                            {user.can.impersonate && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => router.post(`/users/${user.id}/impersonate`)}
+                                >
+                                    <UserCheck />
+                                    Impersonate
+                                </Button>
+                            )}
                             {user.can.update && (
                                 <Button asChild variant="ghost" size="sm">
                                     <Link href={`/users/${user.id}/edit`} prefetch>

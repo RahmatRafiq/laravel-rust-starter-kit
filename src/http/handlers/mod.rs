@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod categories;
 pub mod dashboard;
+pub mod impersonations;
 pub mod permissions;
 pub mod posts;
 pub mod purged_posts;

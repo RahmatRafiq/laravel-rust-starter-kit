@@ -7,6 +7,12 @@ export interface User {
     updated_at: string;
 }
 
+export interface Impersonator {
+    id: number;
+    name: string;
+    email: string;
+}
+
 export interface AuthPermissions {
     roles: {
         view: boolean;
@@ -25,6 +31,7 @@ export interface SharedData {
     name: string;
     auth: {
         user: User | null;
+        impersonating: Impersonator | null;
         roles: string[];
         permissions: AuthPermissions;
     };
