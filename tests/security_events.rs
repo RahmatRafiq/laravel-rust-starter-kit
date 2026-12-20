@@ -363,3 +363,46 @@ async fn spike_detection_emails_admins_once_per_window_and_pruning_removes_old_e
 
     Ok(())
 }
+
+#[laravel::test]
+async fn record_security_event_job_handles_deleted_user_foreign_keys_gracefully(
+    app: Application,
+) -> laravel::Result<()> {
+    app.job(RecordSecurityEvent {
+        event: SecurityEvent::USER_DELETED.to_owned(),
+        user_id: Some(999_999),
+        target_user_id: Some(888_888),
+        subject: Some("gone@example.com".to_owned()),
+        ip: Some("127.0.0.1".to_owned()),
+        user_agent: Some("tester".to_owned()),
+        metadata: json!({ "reason": "cleanup" }),
+        created_at: laravel::now().timestamp(),
+    })
+    .await
+    .assert_succeeded();
+
+    let stored = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::USER_DELETED))
+        .await?
+        .expect("event persisted despite deleted user IDs");
+    assert_eq!(stored.user_id, None);
+    assert_eq!(stored.target_user_id, None);
+    assert_eq!(stored.metadata["original_user_id"], json!(999_999));
+    assert_eq!(stored.metadata["original_target_user_id"], json!(888_888));
+    assert_eq!(stored.metadata["reason"], json!("cleanup"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn security_events_page_handles_max_date_filter_without_error(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.get("/security?to=9999-12-31")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("security/Index");
+
+    Ok(())
+}
