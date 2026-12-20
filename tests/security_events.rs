@@ -300,6 +300,7 @@ async fn record_security_event_job_sanitizes_sensitive_metadata_and_dispatches_t
     // Direct job execution also strips sensitive keys as defense-in-depth.
     app.job(RecordSecurityEvent {
         event: SecurityEvent::AUTHZ_DENIED.to_owned(),
+        severity: None,
         user_id: None,
         target_user_id: None,
         subject: Some("GET /secret".to_owned()),
@@ -370,6 +371,7 @@ async fn record_security_event_job_handles_deleted_user_foreign_keys_gracefully(
 ) -> laravel::Result<()> {
     app.job(RecordSecurityEvent {
         event: SecurityEvent::USER_DELETED.to_owned(),
+        severity: None,
         user_id: Some(999_999),
         target_user_id: Some(888_888),
         subject: Some("gone@example.com".to_owned()),
