@@ -52,6 +52,19 @@ export interface TableQuery {
     per_page: number;
 }
 
+export interface ImportRowError {
+    row: number;
+    message: string;
+}
+
+export interface ImportReport {
+    table: string;
+    total_rows: number;
+    imported_count: number;
+    failed_count: number;
+    errors: ImportRowError[];
+}
+
 export type * from './posts';
 export type * from './roles';
 export type * from './security';

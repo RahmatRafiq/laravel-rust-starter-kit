@@ -1,9 +1,10 @@
 import { Link, router } from '@inertiajs/react';
-import { Check, Pencil, Plus, Trash2, UserCheck, X } from 'lucide-react';
+import { Check, Download, Pencil, Plus, Trash2, Upload, UserCheck, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CsvImportDialog } from '@/components/CsvImportDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -21,14 +22,31 @@ interface Props {
     can: {
         create: boolean;
         manage_roles: boolean;
+        export: boolean;
     };
 }
+
+const USERS_SAMPLE_CSV = 'name,email,verified\nJane Doe,jane@example.com,true';
 
 export default function UsersIndex({ users, roles, table, can }: Props) {
     const [deletingUser, setDeletingUser] = useState<UserRow | null>(null);
     const [deleting, setDeleting] = useState(false);
+    const [importOpen, setImportOpen] = useState(false);
     const [pendingRoles, setPendingRoles] = useState<Record<number, number[]>>({});
     const [savingUserId, setSavingUserId] = useState<number | null>(null);
+
+    function exportUsers() {
+        const url = new URL(window.location.href);
+        const params = new URLSearchParams();
+        for (const key of ['search', 'sort', 'direction']) {
+            const value = url.searchParams.get(key);
+            if (value) {
+                params.set(key, value);
+            }
+        }
+        const query = params.toString();
+        window.location.href = query ? `/users/export?${query}` : '/users/export';
+    }
 
     function confirmDeleteUser() {
         if (!deletingUser) {
@@ -265,17 +283,40 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
                     searchPlaceholder="Search users by name, email, or role..."
                     emptyText="No users found."
                     toolbar={
-                        can.create && (
-                            <Button asChild size="sm">
-                                <Link href="/users/create" prefetch>
-                                    <Plus />
-                                    New user
-                                </Link>
-                            </Button>
-                        )
+                        <div className="flex flex-wrap items-center gap-2">
+                            {can.export && (
+                                <Button type="button" variant="outline" size="sm" onClick={exportUsers}>
+                                    <Download />
+                                    Export CSV
+                                </Button>
+                            )}
+                            {can.create && (
+                                <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                                    <Upload />
+                                    Import CSV
+                                </Button>
+                            )}
+                            {can.create && (
+                                <Button asChild size="sm">
+                                    <Link href="/users/create" prefetch>
+                                        <Plus />
+                                        New user
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
                     }
                 />
             </div>
+
+            <CsvImportDialog
+                open={importOpen}
+                onOpenChange={setImportOpen}
+                title="Import users from CSV"
+                description="Upload a CSV file containing user rows. Valid rows are imported and invalid rows are reported below."
+                action="/users/import"
+                sampleCsv={USERS_SAMPLE_CSV}
+            />
 
             <ConfirmDialog
                 open={deletingUser !== null}
