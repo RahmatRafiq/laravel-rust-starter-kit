@@ -169,6 +169,10 @@ impl UserPolicy {
         Ok(user.abilities().await?.can(Permission::USERS_MANAGE_ROLES))
     }
 
+    pub async fn export(user: &User) -> laravel::Result<bool> {
+        Ok(user.abilities().await?.can(Permission::USERS_EXPORT))
+    }
+
     pub async fn impersonate(user: &User, target: &User) -> laravel::Result<Access> {
         if !Self::impersonation_enabled() {
             return Ok(Access::deny("Impersonation is only available in local development."));

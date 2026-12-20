@@ -8,4 +8,8 @@ pub struct Security {
     pub spike_window_minutes: i64,
     #[env("SECURITY_RETENTION_DAYS", default = 90)]
     pub retention_days: i64,
+    #[env("SECURITY_EXPORT_MAX_ROWS", default = 1000)]
+    pub export_max_rows: u64,
+    #[env("SECURITY_IMPORT_MAX_ROWS", default = 500)]
+    pub import_max_rows: usize,
 }

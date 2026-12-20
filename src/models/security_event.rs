@@ -52,6 +52,10 @@ impl SecurityEvent {
     pub const USER_DELETED: &str = "user.deleted";
     pub const IMPERSONATION_STARTED: &str = "impersonation.started";
     pub const IMPERSONATION_STOPPED: &str = "impersonation.stopped";
+    pub const EXPORT_REQUESTED: &str = "export.requested";
+    pub const EXPORT_COMPLETED: &str = "export.completed";
+    pub const EXPORT_DENIED: &str = "export.denied";
+    pub const IMPORT_COMPLETED: &str = "import.completed";
 
     pub const KNOWN_EVENTS: &[&str] = &[
         Self::AUTH_LOGIN_SUCCESS,
@@ -64,6 +68,10 @@ impl SecurityEvent {
         Self::USER_DELETED,
         Self::IMPERSONATION_STARTED,
         Self::IMPERSONATION_STOPPED,
+        Self::EXPORT_REQUESTED,
+        Self::EXPORT_COMPLETED,
+        Self::EXPORT_DENIED,
+        Self::IMPORT_COMPLETED,
     ];
 
     pub const SPIKE_MONITORED_EVENTS: &[&str] = &[Self::AUTH_LOGIN_FAILED, Self::AUTH_RATE_LIMITED, Self::AUTHZ_DENIED];
