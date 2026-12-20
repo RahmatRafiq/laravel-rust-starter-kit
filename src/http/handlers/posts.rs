@@ -145,13 +145,13 @@ pub async fn index(
         let lower = term.trim().to_ascii_lowercase();
         if lower.len() >= 3 {
             if "published".starts_with(&lower) {
-                condition = condition | (Post::published.eq(true) & Post::deleted_at.is_null());
+                condition |= Post::published.eq(true) & Post::deleted_at.is_null();
             }
             if "draft".starts_with(&lower) {
-                condition = condition | (Post::published.eq(false) & Post::deleted_at.is_null());
+                condition |= Post::published.eq(false) & Post::deleted_at.is_null();
             }
             if "trashed".starts_with(&lower) {
-                condition = condition | Post::deleted_at.is_not_null();
+                condition |= Post::deleted_at.is_not_null();
             }
         }
 
