@@ -25,6 +25,10 @@ pub async fn detect_security_spikes() -> laravel::Result<u64> {
         let security = config.section::<Security>();
         (security.spike_threshold, security.spike_window_minutes)
     };
+
+    if threshold == 0 || window_minutes <= 0 {
+        return Ok(0);
+    }
     let window_start = laravel::now().minus(window_minutes.minutes()).timestamp();
     let admins = User::query()
         .has_where(User::roles, Role::name.eq(Role::ADMIN))
@@ -71,6 +75,10 @@ pub async fn detect_security_spikes() -> laravel::Result<u64> {
 pub async fn prune_security_events() -> laravel::Result<u64> {
     let config = laravel::config();
     let retention_days = config.section::<Security>().retention_days;
+
+    if retention_days <= 0 {
+        return Ok(0);
+    }
 
     SecurityEvent::prune(retention_days).await
 }

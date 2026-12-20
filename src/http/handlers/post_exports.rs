@@ -116,6 +116,7 @@ pub async fn index(
     let posts = query
         .with((Post::user, Post::category))
         .order_by(Post::id.desc())
+        .limit(max_rows)
         .get()
         .await?;
 

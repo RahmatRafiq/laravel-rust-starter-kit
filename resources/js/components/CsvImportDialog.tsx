@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Upload } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 
 import { InputError } from '@/components/InputError';
 import { Badge } from '@/components/ui/badge';
@@ -37,10 +37,18 @@ export function CsvImportDialog({ open, onOpenChange, title, description, action
     const [fileError, setFileError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [report, setReport] = useState<ImportReport | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    function resetFileInput() {
+        setFile(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    }
 
     function handleOpenChange(nextOpen: boolean) {
         if (!nextOpen) {
-            setFile(null);
+            resetFileInput();
             setFileError(null);
             setReport(null);
         }
@@ -63,11 +71,12 @@ export function CsvImportDialog({ open, onOpenChange, title, description, action
             { file },
             {
                 forceFormData: true,
+                preserveState: true,
                 preserveScroll: true,
                 onSuccess: (page) => {
                     const nextReport = readImportReport(page.flash);
                     setReport(nextReport);
-                    setFile(null);
+                    resetFileInput();
                 },
                 onError: (errors) => {
                     setFileError(errors.file ?? 'Failed to import CSV.');
@@ -89,6 +98,7 @@ export function CsvImportDialog({ open, onOpenChange, title, description, action
                     <div className="flex flex-col gap-2">
                         <Label htmlFor="csv-import-file">CSV file</Label>
                         <Input
+                            ref={fileInputRef}
                             id="csv-import-file"
                             type="file"
                             accept=".csv,.txt"

@@ -42,7 +42,7 @@ function parseIsoDate(value?: string): Date | null {
 }
 
 function formatIsoDate(date: Date): string {
-    const year = date.getFullYear();
+    const year = String(date.getFullYear()).padStart(4, '0');
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
@@ -128,13 +128,16 @@ export function DatePicker({
     }
 
     function shiftPeriod(delta: number) {
-        if (view === 'days') {
-            setViewMonth((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1));
-        } else if (view === 'months') {
-            setViewMonth((current) => new Date(current.getFullYear() + delta, current.getMonth(), 1));
-        } else {
-            setViewMonth((current) => new Date(current.getFullYear() + delta * YEARS_PER_PAGE, current.getMonth(), 1));
-        }
+        setViewMonth((current) => {
+            const next =
+                view === 'days'
+                    ? new Date(current.getFullYear(), current.getMonth() + delta, 1)
+                    : view === 'months'
+                      ? new Date(current.getFullYear() + delta, current.getMonth(), 1)
+                      : new Date(current.getFullYear() + delta * YEARS_PER_PAGE, current.getMonth(), 1);
+            const clampedYear = Math.min(9999, Math.max(1900, next.getFullYear()));
+            return clampedYear === next.getFullYear() ? next : new Date(clampedYear, next.getMonth(), 1);
+        });
     }
 
     const prevLabel = view === 'days' ? 'Previous month' : view === 'months' ? 'Previous year' : 'Previous years';
@@ -172,7 +175,7 @@ export function DatePicker({
                 )}
             </div>
 
-            <PopoverContent className="w-64 p-3" align="start">
+            <PopoverContent className="w-72 p-3" align="start">
                 <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-1">
                         <Button

@@ -100,7 +100,12 @@ pub async fn index(
         query = query.order_by(order);
     }
 
-    let users = query.with(User::roles).order_by(User::id.asc()).get().await?;
+    let users = query
+        .with(User::roles)
+        .order_by(User::id.asc())
+        .limit(max_rows)
+        .get()
+        .await?;
 
     let rows: Vec<Vec<String>> = users
         .into_iter()
