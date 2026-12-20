@@ -1,35 +1,42 @@
 import { router } from '@inertiajs/react';
-import { X } from 'lucide-react';
-import { useMemo } from 'react';
+import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import { DetailGrid } from '@/components/DetailGrid';
+import { SecuritySeveritySheet, severityBadgeProps, severityLabel } from '@/components/SecuritySeveritySheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Combobox } from '@/components/ui/combobox';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout';
-import { formatDate } from '@/lib/utils';
-import type { Paginator, SecurityEventFilters, SecurityEventRow, SecurityUserSummary, TableQuery } from '@/types';
+import { cn, formatDate } from '@/lib/utils';
+import type {
+    Paginator,
+    SecurityEventFilters,
+    SecurityEventRow,
+    SecuritySeverity,
+    SecuritySeverityRule,
+    SecuritySummary,
+    SecurityUserSummary,
+    TableQuery,
+} from '@/types';
 
 interface Props {
     events: Paginator<SecurityEventRow>;
     filters: SecurityEventFilters;
     table: TableQuery;
     event_types: string[];
+    severities: SecuritySeverity[];
+    severity_rules: SecuritySeverityRule[];
+    summary: SecuritySummary;
     users: SecurityUserSummary[];
-}
-
-function eventBadgeVariant(event: string): 'destructive' | 'outline' | 'secondary' {
-    if (event === 'authz.denied' || event === 'auth.rate_limited' || event === 'export.denied') {
-        return 'destructive';
-    }
-    if (event === 'auth.login_failed') {
-        return 'outline';
-    }
-    return 'secondary';
+    can: {
+        manage: boolean;
+    };
 }
 
 function applyFilters(changes: Record<string, string | number | null>) {
@@ -46,8 +53,22 @@ function applyFilters(changes: Record<string, string | number | null>) {
     router.get(url.pathname + url.search, {}, { preserveState: true, preserveScroll: true, replace: true });
 }
 
-export default function SecurityIndex({ events, filters, table, event_types, users }: Props) {
-    const hasFilters = Boolean(filters.event || filters.user || filters.from || filters.to);
+export default function SecurityIndex({
+    events,
+    filters,
+    table,
+    event_types,
+    severities,
+    severity_rules,
+    summary,
+    users,
+    can,
+}: Props) {
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const [reloading, setReloading] = useState(false);
+
+    const hasFilters = Boolean(filters.event || filters.severity || filters.user || filters.from || filters.to);
+    const customizedCount = useMemo(() => severity_rules.filter((rule) => rule.customized).length, [severity_rules]);
 
     const eventOptions = useMemo(
         () =>
@@ -56,6 +77,15 @@ export default function SecurityIndex({ events, filters, table, event_types, use
                 label: eventType,
             })),
         [event_types],
+    );
+
+    const severityOptions = useMemo(
+        () =>
+            severities.map((level) => ({
+                value: level,
+                label: severityLabel(level),
+            })),
+        [severities],
     );
 
     const userOptions = useMemo(
@@ -79,10 +109,22 @@ export default function SecurityIndex({ events, filters, table, event_types, use
                 ),
             },
             {
+                accessorKey: 'severity',
+                header: 'Severity',
+                cell: ({ row }) => {
+                    const badge = severityBadgeProps(row.original.severity);
+                    return (
+                        <Badge variant={badge.variant} className={badge.className}>
+                            {severityLabel(row.original.severity)}
+                        </Badge>
+                    );
+                },
+            },
+            {
                 accessorKey: 'event',
                 header: 'Event',
                 cell: ({ row }) => (
-                    <Badge variant={eventBadgeVariant(row.original.event)} className="font-mono text-xs">
+                    <Badge variant="outline" className="font-mono text-xs">
                         {row.original.event}
                     </Badge>
                 ),
@@ -137,19 +179,91 @@ export default function SecurityIndex({ events, filters, table, event_types, use
         [],
     );
 
+    function handleRefresh() {
+        setReloading(true);
+        router.reload({
+            only: ['events', 'summary', 'severity_rules'],
+            onFinish: () => setReloading(false),
+        });
+    }
+
     return (
         <AppLayout title="Security">
             <div className="flex flex-col gap-6">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">Security</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Audit log of authentication, authorization denials, role changes, and user management events.
-                    </p>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div>
+                        <h1 className="text-2xl font-semibold tracking-tight">Security</h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Audit log of authentication, authorization denials, role and user changes, impersonation,
+                            and tracked exports/imports.
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button type="button" variant="outline" size="sm" disabled={reloading} onClick={handleRefresh}>
+                            <RefreshCw className={cn(reloading && 'animate-spin')} />
+                            Refresh
+                        </Button>
+                        {can.manage && (
+                            <Button type="button" variant="outline" size="sm" onClick={() => setSheetOpen(true)}>
+                                <SlidersHorizontal />
+                                Severity settings
+                                {customizedCount > 0 && (
+                                    <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px]">
+                                        {customizedCount}
+                                    </Badge>
+                                )}
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 <Separator />
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <Card className="gap-2 py-4">
+                        <CardHeader className="px-4">
+                            <CardDescription>Events (24h)</CardDescription>
+                            <CardTitle className="text-2xl tabular-nums">{summary.total_24h}</CardTitle>
+                        </CardHeader>
+                    </Card>
+                    <Card className="gap-2 py-4">
+                        <CardHeader className="px-4">
+                            <CardDescription>Critical &amp; High (24h)</CardDescription>
+                            <CardTitle className="text-2xl tabular-nums text-destructive">
+                                {summary.critical_high_24h}
+                            </CardTitle>
+                        </CardHeader>
+                    </Card>
+                    <Card className="gap-2 py-4">
+                        <CardHeader className="px-4">
+                            <CardDescription>Warnings (24h)</CardDescription>
+                            <CardTitle className="text-2xl tabular-nums text-amber-600 dark:text-amber-400">
+                                {summary.warning_24h}
+                            </CardTitle>
+                        </CardHeader>
+                    </Card>
+                    <Card className="gap-2 py-4">
+                        <CardHeader className="px-4">
+                            <CardDescription>Denied &amp; Rate-Limited (24h)</CardDescription>
+                            <CardTitle className="text-2xl tabular-nums">{summary.denied_24h}</CardTitle>
+                        </CardHeader>
+                    </Card>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+                    <div className="flex flex-col gap-1.5">
+                        <Label>Severity</Label>
+                        <Combobox
+                            value={filters.severity ?? ''}
+                            options={severityOptions}
+                            placeholder="All severities"
+                            searchPlaceholder="Search severity..."
+                            allowClear
+                            onValueChange={(value) => applyFilters({ severity: value || null })}
+                        />
+                    </div>
+
                     <div className="flex flex-col gap-1.5">
                         <Label>Event</Label>
                         <Combobox
@@ -201,7 +315,9 @@ export default function SecurityIndex({ events, filters, table, event_types, use
                                 variant="outline"
                                 size="sm"
                                 className="h-9"
-                                onClick={() => applyFilters({ event: null, user: null, from: null, to: null })}
+                                onClick={() =>
+                                    applyFilters({ severity: null, event: null, user: null, from: null, to: null })
+                                }
                             >
                                 <X />
                                 Clear filters
@@ -214,12 +330,17 @@ export default function SecurityIndex({ events, filters, table, event_types, use
                     paginator={events}
                     query={table}
                     columns={columns}
-                    searchPlaceholder="Search by event, subject, IP, or user..."
+                    searchPlaceholder="Search by event, severity, subject, IP, or user..."
                     emptyText="No security events found."
                     renderSubComponent={(row) => (
                         <div className="flex flex-col gap-3">
                             <DetailGrid
                                 items={[
+                                    {
+                                        key: 'severity',
+                                        title: 'Severity',
+                                        subtitle: severityLabel(row.severity),
+                                    },
                                     {
                                         key: 'user_agent',
                                         title: 'User Agent',
@@ -250,6 +371,15 @@ export default function SecurityIndex({ events, filters, table, event_types, use
                     )}
                 />
             </div>
+
+            {can.manage && (
+                <SecuritySeveritySheet
+                    open={sheetOpen}
+                    onOpenChange={setSheetOpen}
+                    rules={severity_rules}
+                    severities={severities}
+                />
+            )}
         </AppLayout>
     );
 }
