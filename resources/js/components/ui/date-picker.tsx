@@ -410,9 +410,7 @@ function compareDays(a: Date, b: Date): number {
 
 function formatRangeTrigger(from: Date | null, to: Date | null, placeholder: string): string {
     if (from && to) {
-        return isSameDay(from, to)
-            ? formatDisplayDate(from)
-            : `${formatDisplayDate(from)} – ${formatDisplayDate(to)}`;
+        return isSameDay(from, to) ? formatDisplayDate(from) : `${formatDisplayDate(from)} – ${formatDisplayDate(to)}`;
     }
     if (from) {
         return `From ${formatDisplayDate(from)}`;
@@ -763,7 +761,9 @@ export function DateRangePicker({
                                                                 (isStart || isEnd) &&
                                                                     'bg-primary font-medium text-primary-foreground',
                                                                 isSingleCap && 'rounded-md',
-                                                                isStart && !isSingleCap && 'rounded-l-md rounded-r-none',
+                                                                isStart &&
+                                                                    !isSingleCap &&
+                                                                    'rounded-l-md rounded-r-none',
                                                                 isEnd && !isSingleCap && 'rounded-r-md rounded-l-none',
                                                                 isToday &&
                                                                     !isStart &&
@@ -802,7 +802,9 @@ export function DateRangePicker({
                                             }}
                                             className={cn(
                                                 'inline-flex h-9 cursor-pointer items-center justify-center rounded-md text-xs font-medium transition-colors',
-                                                isCurrentMonth && !isSelectedMonth && 'bg-accent text-accent-foreground',
+                                                isCurrentMonth &&
+                                                    !isSelectedMonth &&
+                                                    'bg-accent text-accent-foreground',
                                                 isSelectedMonth
                                                     ? 'bg-primary text-primary-foreground'
                                                     : 'hover:bg-accent hover:text-accent-foreground',
