@@ -96,22 +96,39 @@
     }
 }
 
-/* Solid high-contrast Sonner richColors toasts (WCAG AA >= 4.5:1). */
-html [data-sonner-toaster][data-sonner-theme='light'],
+/* Harmonized soft solid pastel Sonner richColors toasts (WCAG AA/AAA, 100% opaque). */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+    --success-bg: #d1fae5;
+    --success-border: #a7f3d0;
+    --success-text: #065f46;
+
+    --info-bg: #e0f2fe;
+    --info-border: #bae6fd;
+    --info-text: #075985;
+
+    --warning-bg: #fef3c7;
+    --warning-border: #fde68a;
+    --warning-text: #78350f;
+
+    --error-bg: #ffe4e6;
+    --error-border: #fecdd3;
+    --error-text: #9f1239;
+}
+
 html [data-sonner-toaster][data-sonner-theme='dark'] {
-    --success-bg: #047857;
+    --success-bg: #022c22;
     --success-border: #065f46;
-    --success-text: #ffffff;
+    --success-text: #6ee7b7;
 
-    --info-bg: #2563eb;
-    --info-border: #1d4ed8;
-    --info-text: #ffffff;
+    --info-bg: #082f49;
+    --info-border: #075985;
+    --info-text: #7dd3fc;
 
-    --warning-bg: #f59e0b;
-    --warning-border: #d97706;
-    --warning-text: #09090b;
+    --warning-bg: #451a03;
+    --warning-border: #92400e;
+    --warning-text: #fcd34d;
 
-    --error-bg: #dc2626;
-    --error-border: #b91c1c;
-    --error-text: #ffffff;
+    --error-bg: #4c0519;
+    --error-border: #9f1239;
+    --error-text: #fda4af;
 }
