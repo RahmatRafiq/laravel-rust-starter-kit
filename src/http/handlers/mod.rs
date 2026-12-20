@@ -6,6 +6,7 @@ pub mod posts;
 pub mod purged_posts;
 pub mod restored_posts;
 pub mod roles;
+pub mod security_events;
 pub mod settings;
 pub mod user_roles;
 pub mod users;

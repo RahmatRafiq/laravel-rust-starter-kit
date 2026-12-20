@@ -2,11 +2,12 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
+use serde_json::json;
 
 use crate::http::table::TableQuery;
-use crate::models::{Permission, Role, RolePolicy, User};
+use crate::models::{Permission, Role, RolePolicy, SecurityEvent, User};
 
 #[derive(Serialize)]
 struct RoleItem {
@@ -131,7 +132,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, role: Role) -> larav
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    Valid(form): Valid<StoreRole>,
+    form: ValidRequest<StoreRole>,
 ) -> laravel::Result<Redirect> {
     if !user.abilities().await?.holds(&form.permission_ids) {
         invalid!(permission_ids => GRANT_DENIED);
@@ -145,6 +146,21 @@ pub async fn store(
 
     if !form.permission_ids.is_empty() {
         role.permissions().sync(&form.permission_ids).await?;
+
+        let next_names = permission_names(&form.permission_ids).await?;
+
+        SecurityEvent::record(SecurityEvent::ROLE_PERMISSIONS_CHANGED)
+            .user(&user)
+            .subject(&role.name)
+            .request(form.request())
+            .metadata(json!({
+                "role_id": role.id,
+                "role": &role.name,
+                "previous_permissions": Vec::<String>::new(),
+                "permissions": next_names,
+            }))
+            .dispatch()
+            .await?;
     }
 
     inertia::flash("toast", "Role created.")?;
@@ -159,19 +175,20 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     mut role: Role,
-    Valid(form): Valid<UpdateRole>,
+    form: ValidRequest<UpdateRole>,
 ) -> laravel::Result<Redirect> {
     if role.is_admin() && form.name != Role::ADMIN {
         invalid!(name => "The admin role cannot be renamed.");
     }
 
-    let current: Vec<i64> = role
-        .permissions()
-        .get()
-        .await?
+    let current_permissions = role.permissions().get().await?;
+    let current: Vec<i64> = current_permissions.iter().map(|permission| permission.id).collect();
+    let mut prev_names: Vec<String> = current_permissions
         .into_iter()
-        .map(|permission| permission.id)
+        .map(|permission| permission.name)
         .collect();
+    prev_names.sort();
+
     let granted: Vec<i64> = form
         .permission_ids
         .iter()
@@ -191,9 +208,48 @@ pub async fn update(
 
     role.permissions().sync(&form.permission_ids).await?;
 
+    let mut prev_ids = current;
+    prev_ids.sort_unstable();
+    prev_ids.dedup();
+    let mut next_ids = form.permission_ids.clone();
+    next_ids.sort_unstable();
+    next_ids.dedup();
+
+    if prev_ids != next_ids {
+        let next_names = permission_names(&next_ids).await?;
+
+        SecurityEvent::record(SecurityEvent::ROLE_PERMISSIONS_CHANGED)
+            .user(&user)
+            .subject(&role.name)
+            .request(form.request())
+            .metadata(json!({
+                "role_id": role.id,
+                "role": &role.name,
+                "previous_permissions": prev_names,
+                "permissions": next_names,
+            }))
+            .dispatch()
+            .await?;
+    }
+
     inertia::flash("toast", "Role updated.")?;
 
     Ok(redirect!(index))
+}
+
+async fn permission_names(ids: &[i64]) -> laravel::Result<Vec<String>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(Permission::query()
+        .filter(Permission::id.is_in(ids.iter().copied()))
+        .order_by(Permission::name.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|permission| permission.name)
+        .collect())
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, role: Role) -> laravel::Result<Redirect> {

@@ -15,6 +15,9 @@ export interface AuthPermissions {
     users: {
         view: boolean;
     };
+    security: {
+        view: boolean;
+    };
     list: string[];
 }
 
@@ -44,4 +47,5 @@ export interface TableQuery {
 
 export type * from './posts';
 export type * from './roles';
+export type * from './security';
 export type * from './users';

@@ -12,6 +12,7 @@ pub async fn database() -> laravel::Result<()> {
         (Permission::USERS_MANAGE_ROLES, "Assign roles to users"),
         (Permission::POSTS_MANAGE, "Edit, soft-delete, and restore any post"),
         (Permission::POSTS_FORCE_DELETE, "Permanently delete trashed posts"),
+        (Permission::SECURITY_VIEW, "View security audit events"),
     ]
     .map(|(name, description)| {
         row!(Permission {

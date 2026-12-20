@@ -11,6 +11,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     Settings,
+    ShieldAlert,
     ShieldCheck,
     Users,
     X,
@@ -63,6 +64,9 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
             : []),
         ...(auth.permissions?.users.view
             ? [{ label: 'Users', href: '/users', matchPrefixes: ['/users'], icon: Users }]
+            : []),
+        ...(auth.permissions?.security.view
+            ? [{ label: 'Security', href: '/security', matchPrefixes: ['/security'], icon: ShieldAlert }]
             : []),
         { label: 'Settings', href: '/settings/profile', matchPrefixes: ['/settings'], icon: Settings },
     ];

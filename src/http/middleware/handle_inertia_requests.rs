@@ -2,7 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{RolePolicy, User, UserPolicy};
+use crate::models::{RolePolicy, SecurityEventPolicy, User, UserPolicy};
 
 pub struct HandleInertiaRequests;
 
@@ -26,6 +26,9 @@ impl inertia::Middleware for HandleInertiaRequests {
                     },
                     "users": {
                         "view": request.can(UserPolicy::view_any, ()).await?,
+                    },
+                    "security": {
+                        "view": request.can(SecurityEventPolicy::view_any, ()).await?,
                     },
                     "list": abilities.as_ref().map(|abilities| abilities.permission_names()).unwrap_or_default(),
                 },

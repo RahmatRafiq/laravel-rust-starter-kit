@@ -1,0 +1,20 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Security Alert</h1>
+    <p>
+        Unusual security activity was detected in your application.
+    </p>
+
+    {% call mail.panel() %}
+        <strong>Event:</strong> {{ event }}<br>
+        <strong>Count:</strong> {{ count }}<br>
+        <strong>Threshold:</strong> {{ threshold }}<br>
+        <strong>Window:</strong> {{ window_minutes }} minutes
+    {% endcall %}
+
+    <p>
+        Please review the Security log in the admin panel for further details.
+    </p>
+{% endblock %}
