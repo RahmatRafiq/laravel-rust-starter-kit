@@ -52,10 +52,7 @@ pub async fn update(
 
     for rule in &form.rules {
         let default = SecurityEvent::default_severity(&rule.event);
-        let previous = current
-            .get(&rule.event)
-            .map(String::as_str)
-            .unwrap_or(default);
+        let previous = current.get(&rule.event).map(String::as_str).unwrap_or(default);
 
         if previous != rule.severity {
             changes.push(json!({

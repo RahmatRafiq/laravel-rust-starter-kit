@@ -114,10 +114,9 @@ impl SecurityEvent {
     pub fn default_severity(event: &str) -> &'static str {
         match event {
             Self::ROLE_PERMISSIONS_CHANGED => Self::SEVERITY_CRITICAL,
-            Self::AUTHZ_DENIED
-            | Self::AUTH_RATE_LIMITED
-            | Self::EXPORT_DENIED
-            | Self::SECURITY_SEVERITY_CHANGED => Self::SEVERITY_HIGH,
+            Self::AUTHZ_DENIED | Self::AUTH_RATE_LIMITED | Self::EXPORT_DENIED | Self::SECURITY_SEVERITY_CHANGED => {
+                Self::SEVERITY_HIGH
+            }
             Self::AUTH_LOGIN_FAILED | Self::ROLE_ASSIGNED | Self::USER_DELETED | Self::IMPERSONATION_STARTED => {
                 Self::SEVERITY_WARNING
             }
@@ -126,8 +125,7 @@ impl SecurityEvent {
     }
 
     pub async fn resolve_severity(event: &str) -> laravel::Result<String> {
-        if let Some(override_row) =
-            SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(event)).await?
+        if let Some(override_row) = SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(event)).await?
             && Self::is_valid_severity(&override_row.severity)
         {
             return Ok(override_row.severity);
