@@ -309,3 +309,58 @@ async fn drafts_and_trash_are_only_visible_to_their_author_or_post_managers(app:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn posts_index_supports_status_search_and_updates_trash_counts(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let published = create!(Post::factory() { user: &user, title: "Alpha note" }).await?;
+    let draft = create!(Post::factory().draft() { user: &user, title: "Beta note" }).await?;
+    let trashed = create!(Post::factory().trashed() { user: &user, title: "Gamma note" }).await?;
+
+    app.get("/posts?view=all&search=draft")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", draft.id);
+
+    app.get("/posts?view=all&search=published")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", published.id);
+
+    app.get("/posts?view=all&search=trashed")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("posts.data", 1)
+        .equals("posts.data.0.id", trashed.id);
+
+    app.delete(format!("/posts/{}", published.id))
+        .acting_as(&user)
+        .await
+        .assert_redirect();
+
+    app.get("/posts")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("counts.active", 1)
+        .equals("counts.trashed", 2)
+        .equals("counts.all", 3);
+
+    app.get("/posts?view=trashed")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has_count("posts.data", 2);
+
+    Ok(())
+}
