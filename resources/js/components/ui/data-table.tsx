@@ -28,7 +28,7 @@ import {
     SlidersHorizontal,
     X,
 } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -74,6 +74,7 @@ interface DataTableProps<TData extends RowData> {
     pageSizeOptions?: number[];
     initialColumnVisibility?: ColumnVisibilityState;
     showColumnToggle?: boolean;
+    getRowId?: (row: TData, index: number) => string;
     renderSubComponent?: (row: TData) => ReactNode;
     toolbar?: ReactNode;
 }
@@ -87,12 +88,20 @@ export function DataTable<TData extends RowData>({
     pageSizeOptions = [10, 20, 50, 100],
     initialColumnVisibility = {},
     showColumnToggle = true,
+    getRowId,
     renderSubComponent,
     toolbar,
 }: DataTableProps<TData>) {
-    const [search, setSearch] = useState(query.search ?? '');
+    const appliedSearch = query.search ?? '';
+    const [search, setSearch] = useState(appliedSearch);
+    const [syncedSearch, setSyncedSearch] = useState(appliedSearch);
     const [expanded, setExpanded] = useState<ExpandedState>({});
     const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>(initialColumnVisibility);
+
+    if (appliedSearch !== syncedSearch) {
+        setSyncedSearch(appliedSearch);
+        setSearch(appliedSearch);
+    }
 
     const sorting: SortingState = query.sort ? [{ id: query.sort, desc: query.direction === 'desc' }] : [];
     const pagination: PaginationState = { pageIndex: paginator.current_page - 1, pageSize: paginator.per_page };
@@ -102,7 +111,6 @@ export function DataTable<TData extends RowData>({
         visitWithQuery(changes);
     };
 
-    const appliedSearch = query.search ?? '';
     useEffect(() => {
         if (search === appliedSearch) {
             return;
@@ -157,10 +165,27 @@ export function DataTable<TData extends RowData>({
         return [expandColumn, ...columns];
     }, [columns, renderSubComponent]);
 
+    const resolveRowId = useCallback(
+        (row: TData, index: number) => {
+            if (getRowId) {
+                return getRowId(row, index);
+            }
+            if (row && typeof row === 'object' && 'id' in row) {
+                const id = (row as { id?: unknown }).id;
+                if (typeof id === 'string' || typeof id === 'number') {
+                    return String(id);
+                }
+            }
+            return String(index);
+        },
+        [getRowId],
+    );
+
     const table = useTable({
         features: dataTableFeatures,
         data: paginator.data,
         columns: tableColumns,
+        getRowId: resolveRowId,
         getRowCanExpand: () => Boolean(renderSubComponent),
         manualPagination: true,
         manualSorting: true,
@@ -188,11 +213,18 @@ export function DataTable<TData extends RowData>({
     const totalRows = paginator.total;
     const pageCount = Math.max(1, table.getPageCount());
     const currentPage = table.state.pagination.pageIndex + 1;
+    const displayPage = Math.min(currentPage, pageCount);
     const currentPageSize = table.state.pagination.pageSize;
-    const rangeStart = totalRows === 0 ? 0 : table.state.pagination.pageIndex * currentPageSize + 1;
-    const rangeEnd = totalRows === 0 ? 0 : Math.min(totalRows, rangeStart + rows.length - 1);
+    const rangeStart = rows.length === 0 ? 0 : table.state.pagination.pageIndex * currentPageSize + 1;
+    const rangeEnd = rows.length === 0 ? 0 : Math.min(totalRows, rangeStart + rows.length - 1);
     const hideableColumns = table.getAllLeafColumns().filter((column) => column.getCanHide());
     const visibleColumnCount = Math.max(1, table.getVisibleLeafColumns().length);
+
+    useEffect(() => {
+        if (totalRows > 0 && rows.length === 0 && currentPage > pageCount) {
+            visitWithQuery({ page: pageCount === 1 ? null : pageCount });
+        }
+    }, [totalRows, rows.length, currentPage, pageCount]);
 
     return (
         <div className="flex flex-col gap-4">
@@ -354,7 +386,7 @@ export function DataTable<TData extends RowData>({
                     </div>
 
                     <span>
-                        Page {currentPage} of {pageCount}
+                        Page {displayPage} of {pageCount}
                     </span>
 
                     <div className="flex items-center gap-1">
