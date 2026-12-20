@@ -116,7 +116,9 @@ pub async fn store(
         .await?;
 
         passwords.send_reset_link(&email).await?;
-        verification.send_link(&user).await?;
+        if !verified {
+            verification.send_link(&user).await?;
+        }
 
         existing_emails.insert(email);
         imported_count += 1;

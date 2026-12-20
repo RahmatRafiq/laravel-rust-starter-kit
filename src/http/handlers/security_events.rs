@@ -70,8 +70,10 @@ pub async fn index(
         query = query.filter(SecurityEvent::created_at.ge(start));
     }
 
-    if let Some(to) = filters.to {
-        let end = to.tomorrow()?.in_tz("UTC")?.timestamp();
+    if let Some(to) = filters.to
+        && let Ok(next_day) = to.tomorrow()
+    {
+        let end = next_day.in_tz("UTC")?.timestamp();
         query = query.filter(SecurityEvent::created_at.lt(end));
     }
 
