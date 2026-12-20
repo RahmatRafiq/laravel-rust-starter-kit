@@ -7,7 +7,8 @@ use crate::http::handlers::auth::{
 };
 use crate::http::handlers::{
     categories, dashboard, impersonations, permissions, post_exports, post_imports, posts, purged_posts,
-    restored_posts, roles, security_events, settings, user_exports, user_imports, user_roles, users, welcome,
+    restored_posts, roles, security_events, security_severities, settings, user_exports, user_imports, user_roles,
+    users, welcome,
 };
 
 pub fn routes(route: &mut Router) {
@@ -98,6 +99,8 @@ pub fn routes(route: &mut Router) {
             route.post("/users/{user}/impersonate", impersonations::store);
 
             route.get("/security", security_events::index);
+            route.put("/security/severities", security_severities::update);
+            route.delete("/security/severities", security_severities::destroy);
         });
 
     route.fallback(async || laravel::abort(404));
