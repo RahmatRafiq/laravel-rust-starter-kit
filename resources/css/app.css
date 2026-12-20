@@ -96,10 +96,22 @@
     }
 }
 
-/* Tighten Sonner light richColors text luminance to pass WCAG AA (>= 4.5:1). */
-html [data-sonner-toaster][data-sonner-theme='light'] {
-    --success-text: hsl(140, 100%, 24%);
-    --info-text: hsl(210, 92%, 38%);
-    --warning-text: hsl(31, 92%, 33%);
-    --error-text: hsl(360, 90%, 38%);
+/* Solid high-contrast Sonner richColors toasts (WCAG AA >= 4.5:1). */
+html [data-sonner-toaster][data-sonner-theme='light'],
+html [data-sonner-toaster][data-sonner-theme='dark'] {
+    --success-bg: #047857;
+    --success-border: #065f46;
+    --success-text: #ffffff;
+
+    --info-bg: #2563eb;
+    --info-border: #1d4ed8;
+    --info-text: #ffffff;
+
+    --warning-bg: #f59e0b;
+    --warning-border: #d97706;
+    --warning-text: #09090b;
+
+    --error-bg: #dc2626;
+    --error-border: #b91c1c;
+    --error-text: #ffffff;
 }
