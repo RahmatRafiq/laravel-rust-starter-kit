@@ -124,6 +124,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query
     let can = serde_json::json!({
         "create": user.can(UserPolicy::create, ()).await?,
         "manage_roles": user.can(UserPolicy::manage_roles, ()).await?,
+        "export": user.can(UserPolicy::export, ()).await?,
     });
     let roles: Vec<RoleOption> = Role::query()
         .order_by(Role::name.asc())
