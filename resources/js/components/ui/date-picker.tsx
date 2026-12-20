@@ -533,12 +533,25 @@ export function DateRangePicker({
         const [start, end] = compareDays(draftFrom, date) <= 0 ? [draftFrom, date] : [date, draftFrom];
         setDraftFrom(start);
         setDraftTo(end);
-        commitRange(start, end);
+        setHoveredDate(null);
+    }
+
+    function selectPreset(from: Date, to: Date) {
+        setDraftFrom(from);
+        setDraftTo(to);
+        setHoveredDate(null);
+        setViewMonth(new Date(from.getFullYear(), from.getMonth(), 1));
+        setView('days');
+    }
+
+    function clearDraft() {
+        setDraftFrom(null);
+        setDraftTo(null);
+        setHoveredDate(null);
     }
 
     function clearRange() {
-        setDraftFrom(null);
-        setDraftTo(null);
+        clearDraft();
         commitRange(null, null);
     }
 
@@ -556,7 +569,14 @@ export function DateRangePicker({
     const prevLabel = view === 'days' ? 'Previous month' : view === 'months' ? 'Previous year' : 'Previous years';
     const nextLabel = view === 'days' ? 'Next month' : view === 'months' ? 'Next year' : 'Next years';
 
-    const canApplySingle = Boolean(draftFrom && !draftTo);
+    const effectiveDraftTo = draftTo ?? draftFrom;
+    const sameFrom =
+        (draftFrom === null && appliedFrom === null) ||
+        (draftFrom !== null && appliedFrom !== null && isSameDay(draftFrom, appliedFrom));
+    const sameTo =
+        (effectiveDraftTo === null && appliedTo === null) ||
+        (effectiveDraftTo !== null && appliedTo !== null && isSameDay(effectiveDraftTo, appliedTo));
+    const hasChanges = !(sameFrom && sameTo);
     const monthsToRender = [
         { year: viewYear, monthIndex: viewMonthIndex, label: primaryMonthLabel, mobileOnlyHidden: false },
         {
@@ -607,10 +627,10 @@ export function DateRangePicker({
                         </p>
                         {presets.map((preset) => {
                             const active =
-                                appliedFrom !== null &&
-                                appliedTo !== null &&
-                                isSameDay(appliedFrom, preset.from) &&
-                                isSameDay(appliedTo, preset.to);
+                                draftFrom !== null &&
+                                draftTo !== null &&
+                                isSameDay(draftFrom, preset.from) &&
+                                isSameDay(draftTo, preset.to);
 
                             return (
                                 <Button
@@ -619,7 +639,7 @@ export function DateRangePicker({
                                     variant={active ? 'secondary' : 'ghost'}
                                     size="sm"
                                     className="h-8 justify-start px-2 text-xs font-normal"
-                                    onClick={() => commitRange(preset.from, preset.to)}
+                                    onClick={() => selectPreset(preset.from, preset.to)}
                                 >
                                     {preset.label}
                                 </Button>
@@ -862,22 +882,30 @@ export function DateRangePicker({
                                         variant="ghost"
                                         size="sm"
                                         className="h-7 px-2 text-xs text-muted-foreground"
-                                        disabled={!hasValue && !draftFrom && !draftTo}
-                                        onClick={clearRange}
+                                        disabled={!draftFrom && !draftTo}
+                                        onClick={clearDraft}
                                     >
                                         Clear
                                     </Button>
                                 )}
-                                {canApplySingle && (
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        className="h-7 px-2.5 text-xs"
-                                        onClick={() => commitRange(draftFrom, draftFrom)}
-                                    >
-                                        Apply
-                                    </Button>
-                                )}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2 text-xs"
+                                    onClick={() => setOpen(false)}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-7 px-2.5 text-xs"
+                                    disabled={!hasChanges}
+                                    onClick={() => commitRange(draftFrom, effectiveDraftTo)}
+                                >
+                                    Apply
+                                </Button>
                             </div>
                         </div>
                     </div>
