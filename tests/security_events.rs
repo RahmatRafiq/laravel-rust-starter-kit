@@ -1,6 +1,7 @@
 use app::jobs::RecordSecurityEvent;
 use app::mail::SecuritySpikeAlert;
 use app::models::{Permission, Role, SecurityEvent, User};
+use app::seeders;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::{mail, queue};
@@ -634,6 +635,31 @@ async fn security_view_only_users_cannot_manage_severity_rules(app: Application)
         .get()
         .await?;
     assert_eq!(denials.len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn database_seeder_populates_demo_security_events_idempotently(app: Application) -> laravel::Result<()> {
+    app.seed(seeders::database).await;
+
+    let initial_count = SecurityEvent::query().count().await?;
+    assert!(initial_count > 0, "seeder should populate demo security events");
+
+    for severity in SecurityEvent::SEVERITIES {
+        let has_level = SecurityEvent::query()
+            .filter(SecurityEvent::severity.eq(*severity))
+            .exists()
+            .await?;
+        assert!(has_level, "expected at least one seeded event with severity {severity}");
+    }
+
+    app.seed(seeders::database).await;
+    assert_eq!(
+        SecurityEvent::query().count().await?,
+        initial_count,
+        "re-running database seeder should not duplicate security events"
+    );
 
     Ok(())
 }
