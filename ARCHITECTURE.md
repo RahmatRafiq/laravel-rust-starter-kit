@@ -1,0 +1,77 @@
+# Architecture
+
+This document gives contributors a quick map of how the Laravel for Rust Starter Kit is structured and how its security-focused features fit together.
+
+## Stack
+
+- **Backend:** Rust (edition 2024), `laravel-rust` `0.4`, PostgreSQL
+- **Frontend:** Inertia v3, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Vite Plus
+- **Queue / Cache / Mail:** Laravel's built-in queue (`database` locally, `sync` in tests), cache, mail (`log` locally), and scheduler
+
+## Directory Layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/app.rs` | Application wiring: module-level `migrations!`, auth session guard, routing, and web middleware |
+| `src/routes/` | `web.rs`, `api.rs`, `channels.rs` route definitions |
+| `src/http/handlers/` | Lean CRUD handlers and focused sub-resource modules (`impersonations.rs`, `user_exports.rs`, `user_imports.rs`, `post_exports.rs`, `post_imports.rs`, `restored_posts.rs`, `purged_posts.rs`, `user_roles.rs`) |
+| `src/http/middleware/` | `HandleInertiaRequests` (shared props, error page) and `record_authorization_denials` (`security_audit.rs`) |
+| `src/models/` | Colocated model + `#[policy]` + `#[factory]` per file (`user.rs`, `role.rs`, `permission.rs`, `post.rs`, `category.rs`, `security_event.rs`) |
+| `src/jobs/` | Queued jobs (`RecordSecurityEvent`) — must be declared in `src/lib.rs` so `#[job]` is discovered |
+| `src/mail/` | Mailables (`SecuritySpikeAlert`) paired with templates in `resources/views/mail/` |
+| `src/console/` | Console commands and `#[schedule::tasks]` definitions (`detect_security_spikes`, `prune_security_events`, `prune_trashed_posts`) |
+| `src/config/` | Typed config sections (`database.rs`, `cors.rs`, `security.rs`, `services.rs`) |
+| `src/support/` | Zero-dependency shared utilities (`csv.rs`: RFC 4180 parser, formula-safe writer, email masking, import report types) |
+| `database/migrations/` | Forward-only Rust migrations using `laravel::db::Transaction` |
+| `database/seeders/` | Idempotent seeders for permissions, roles, demo users, and sample posts |
+| `resources/js/` | Inertia pages, layouts (`AppLayout`, `AuthLayout`), reusable UI (`DataTable`, `Combobox`, `DatePicker`, `CsvImportDialog`, `ImpersonationBanner`), and shared TS types |
+| `tests/` | Integration/feature tests using `#[laravel::test]` with automatic DB transaction rollback |
+
+## Key Flows
+
+### 1. Security Events (Audit Trail)
+
+```text
+HTTP Request
+  -> StartSession / Authenticate / Handler or Valid<T> authorization
+  -> record_authorization_denials middleware (catches 403, skips CSRF TokenMismatch)
+  -> SecurityEvent::record(...).dispatch()
+       (sanitizes metadata recursively: strips password, token, secret, cookie,
+        authorization, credential, api_key, csrf, session, raw_body, body)
+  -> RecordSecurityEvent queued job (async insert into security_events)
+  -> /security admin DataTable (gated by security.view)
+```
+
+Scheduled tasks in `src/console/mod.rs`:
+- `detect_security_spikes` (every 5 minutes): counts `auth.login_failed`, `auth.rate_limited`, and `authz.denied` over `SECURITY_SPIKE_WINDOW_MINUTES`. When a count reaches `SECURITY_SPIKE_THRESHOLD`, it deduplicates with `cache::add` per window and queues `SecuritySpikeAlert` to all admins.
+- `prune_security_events` (daily): deletes rows older than `SECURITY_RETENTION_DAYS` (default `90`).
+
+### 2. Dev-Only Impersonation
+
+- Enabled **only** when `APP_ENV` is `local` or `testing` (`UserPolicy::impersonation_enabled()`).
+- `UserPolicy::impersonate` requires the `admin` role and forbids targeting yourself or another administrator.
+- `POST /users/{user}/impersonate` stores `impersonator_id` in the session after `auth.login(&target)`, clears Inertia history, and records `impersonation.started`.
+- `DELETE /impersonation` lives in the `Authenticate` group **without** `RequireVerifiedEmail` so an admin impersonating an unverified user can always return. It re-verifies that the original user still exists and still holds `admin`, restores the session (or logs out cleanly if invalid), and records `impersonation.stopped`.
+- `POST /logout` while impersonating also records `impersonation.stopped` (`reason: "logout"`).
+- `ImpersonationBanner` renders in both `AppLayout` and `AuthLayout`.
+
+### 3. Tracked CSV Export & Import
+
+- **Export** (`GET /users/export`, `GET /posts/export`):
+  1. Generate a `uuid7` `export_id` and record `export.requested` **before** checking/building the file.
+  2. Check `users.export` / `posts.export` permission; on failure, record `export.denied` (`reason: "unauthorized"`) and return `403`.
+  3. Apply the same search/filter/sort (and post visibility) rules as the DataTable and count rows against `SECURITY_EXPORT_MAX_ROWS`; if exceeded, record `export.denied` (`reason: "row_limit_exceeded"`) and return `422`.
+  4. Never export `password` or `remember_token`; mask user emails by default (`a***@example.com`); prefix spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'`.
+  5. Record `export.completed` (metadata only: `export_id`, `table`, `row_count`, `columns`, `filters` — never row data) and stream `Download` with header `X-Export-Id`.
+- **Import** (`POST /users/import`, `POST /posts/import`):
+  - Gated by `UserPolicy::create` / `PostPolicy::create`.
+  - Validates `.csv`/`.txt` extension, max 2 MB, required headers, and `SECURITY_IMPORT_MAX_ROWS`.
+  - Validates each row independently, persists valid rows, flashes an `import_report` with per-row errors, and records `import.completed` (counts only, never row data).
+
+## Deliberate Non-Goals (v0.1)
+
+To stay focused and maintainable as an open-source starter kit, v0.1 intentionally omits:
+- Billing, multi-tenancy, 2FA, and MCP servers
+- Mandatory export reason fields, daily export quotas, watermarks, and dual approval
+
+A CLI CRUD generator is deferred to `v0.2` once these core patterns stabilize.

@@ -50,6 +50,10 @@ impl PostPolicy {
         true
     }
 
+    pub async fn export(user: &User) -> laravel::Result<bool> {
+        Ok(user.abilities().await?.can(Permission::POSTS_EXPORT))
+    }
+
     /// Others' drafts and trashed posts.
     pub async fn view_unpublished(user: &User) -> laravel::Result<bool> {
         Ok(user.abilities().await?.can(Permission::POSTS_MANAGE))

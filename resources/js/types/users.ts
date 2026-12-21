@@ -12,6 +12,7 @@ export interface UserRow {
     can: {
         update: boolean;
         delete: boolean;
+        impersonate: boolean;
     };
 }
 
