@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react';
 import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
-import { DetailGrid } from '@/components/DetailGrid';
+import { SecurityEventSheet } from '@/components/SecurityEventSheet';
 import { SecuritySeveritySheet, severityBadgeVariant, severityLabel } from '@/components/SecuritySeveritySheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -66,6 +66,11 @@ export default function SecurityIndex({
 }: Props) {
     const [sheetOpen, setSheetOpen] = useState(false);
     const [reloading, setReloading] = useState(false);
+    // Kept separate from `eventOpen` so the sheet still has content while it animates closed.
+    const [viewingEvent, setViewingEvent] = useState<SecurityEventRow | null>(null);
+    const [eventOpen, setEventOpen] = useState(false);
+    // Safari does not focus a clicked button, so the opener is recorded rather than read from `activeElement`.
+    const eventOpenerRef = useRef<HTMLButtonElement | null>(null);
 
     const hasFilters = Boolean(filters.event || filters.severity || filters.user || filters.from || filters.to);
     const customizedCount = useMemo(() => severity_rules.filter((rule) => rule.customized).length, [severity_rules]);
@@ -100,6 +105,26 @@ export default function SecurityIndex({
     const columns = useMemo<DataTableColumnDef<SecurityEventRow>[]>(
         () => [
             {
+                accessorKey: 'event',
+                header: 'Event',
+                enableHiding: false,
+                meta: { sticky: 'left' },
+                cell: ({ row }) => (
+                    <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        className="block w-30 cursor-pointer wrap-anywhere rounded-xs text-left font-mono text-xs text-primary underline decoration-muted-foreground/40 underline-offset-4 outline-none hover:decoration-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-auto sm:wrap-normal"
+                        onClick={(event) => {
+                            eventOpenerRef.current = event.currentTarget;
+                            setViewingEvent(row.original);
+                            setEventOpen(true);
+                        }}
+                    >
+                        {row.original.event}
+                    </button>
+                ),
+            },
+            {
                 accessorKey: 'created_at',
                 header: 'Time',
                 cell: ({ row }) => (
@@ -118,23 +143,31 @@ export default function SecurityIndex({
                 ),
             },
             {
-                accessorKey: 'event',
-                header: 'Event',
-                cell: ({ row }) => <span className="font-mono text-xs text-foreground">{row.original.event}</span>,
-            },
-            {
                 id: 'actor',
                 header: 'Actor',
                 enableSorting: false,
-                cell: ({ row }) =>
-                    row.original.actor ? (
+                cell: ({ row }) => {
+                    const { actor, context } = row.original;
+                    const impersonator = context?.impersonator;
+
+                    return (
                         <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">{row.original.actor.name}</p>
-                            <p className="truncate text-xs text-muted-foreground">{row.original.actor.email}</p>
+                            {actor ? (
+                                <>
+                                    <p className="truncate font-medium text-foreground">{actor.name}</p>
+                                    <p className="truncate text-xs text-muted-foreground">{actor.email}</p>
+                                </>
+                            ) : (
+                                <span className="text-xs text-muted-foreground">System / Guest</span>
+                            )}
+                            {impersonator && (
+                                <p className="truncate text-xs text-muted-foreground">
+                                    via {impersonator.email ?? `user #${impersonator.id}`}
+                                </p>
+                            )}
                         </div>
-                    ) : (
-                        <span className="text-xs text-muted-foreground">System / Guest</span>
-                    ),
+                    );
+                },
             },
             {
                 id: 'target_user',
@@ -313,47 +346,17 @@ export default function SecurityIndex({
                     paginator={events}
                     query={table}
                     columns={columns}
-                    searchPlaceholder="Search by event, severity, subject, IP, or user..."
+                    searchPlaceholder="Search by event, severity, subject, IP, request ID, or user..."
                     emptyText="No security events found."
-                    renderSubComponent={(row) => (
-                        <div className="flex flex-col gap-3">
-                            <DetailGrid
-                                items={[
-                                    {
-                                        key: 'severity',
-                                        title: 'Severity',
-                                        subtitle: severityLabel(row.severity),
-                                    },
-                                    {
-                                        key: 'user_agent',
-                                        title: 'User Agent',
-                                        subtitle: row.user_agent ?? '—',
-                                        subtitleClassName: 'break-all font-mono',
-                                    },
-                                    {
-                                        key: 'ip',
-                                        title: 'IP Address',
-                                        subtitle: row.ip ?? '—',
-                                        subtitleClassName: 'font-mono',
-                                    },
-                                    {
-                                        key: 'subject',
-                                        title: 'Subject',
-                                        subtitle: row.subject ?? '—',
-                                        subtitleClassName: 'break-all font-mono',
-                                    },
-                                ]}
-                            />
-                            <div className="rounded-md border bg-background p-3">
-                                <p className="mb-1.5 text-xs font-medium text-foreground">Metadata</p>
-                                <pre className="overflow-x-auto font-mono text-xs text-muted-foreground">
-                                    {JSON.stringify(row.metadata ?? {}, null, 2)}
-                                </pre>
-                            </div>
-                        </div>
-                    )}
                 />
             </div>
+
+            <SecurityEventSheet
+                event={viewingEvent}
+                open={eventOpen}
+                onOpenChange={setEventOpen}
+                returnFocusRef={eventOpenerRef}
+            />
 
             {can.manage && (
                 <SecuritySeveritySheet

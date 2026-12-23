@@ -39,6 +39,7 @@ pub struct SecurityEvent {
     pub user_agent: Option<String>,
     #[default]
     pub metadata: Value,
+    pub context: Option<Value>,
     pub created_at: Timestamp,
 
     #[belongs_to]
@@ -263,6 +264,10 @@ impl SecurityEvent {
     pub const IP_CONTEXT_KEY: &str = "security.ip";
     pub const IP_NETWORK_CONTEXT_KEY: &str = "security.ip_network";
     pub const USER_AGENT_CONTEXT_KEY: &str = "security.user_agent";
+    pub const REQUEST_ID_CONTEXT_KEY: &str = "security.request_id";
+    pub const METHOD_CONTEXT_KEY: &str = "security.method";
+    pub const ROUTE_CONTEXT_KEY: &str = "security.route";
+    pub const IMPERSONATOR_CONTEXT_KEY: &str = "security.impersonator_id";
 
     pub async fn resolve_severity(kind: SecurityEventKind) -> laravel::Result<Severity> {
         Ok(Self::effective_severities()
@@ -403,6 +408,7 @@ impl SecurityEventRecorder {
             ip,
             user_agent,
             metadata: sanitize_metadata(self.metadata),
+            context: request_context(),
             created_at: laravel::now().timestamp(),
         };
 
@@ -436,6 +442,26 @@ impl SecurityEventRecorder {
             }
         }
     }
+}
+
+fn request_context() -> Option<Value> {
+    let request_id = context::get_hidden::<String>(SecurityEvent::REQUEST_ID_CONTEXT_KEY)?;
+    let mut map = Map::new();
+    map.insert("request_id".to_owned(), json!(request_id));
+    map.insert(
+        "method".to_owned(),
+        json!(context::get_hidden::<String>(SecurityEvent::METHOD_CONTEXT_KEY)),
+    );
+
+    if let Some(route) = context::get_hidden::<String>(SecurityEvent::ROUTE_CONTEXT_KEY) {
+        map.insert("route".to_owned(), json!(route));
+    }
+
+    if let Some(impersonator_id) = context::get_hidden::<u64>(SecurityEvent::IMPERSONATOR_CONTEXT_KEY) {
+        map.insert("impersonator_id".to_owned(), json!(impersonator_id));
+    }
+
+    Some(Value::Object(map))
 }
 
 /// Ensures audit metadata is always a JSON object with sensitive keys stripped...

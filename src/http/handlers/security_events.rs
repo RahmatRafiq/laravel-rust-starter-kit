@@ -44,10 +44,13 @@ struct SecurityEventRow {
     id: u64,
     event: String,
     severity: String,
+    user_id: Option<u64>,
+    target_user_id: Option<u64>,
     subject: Option<String>,
     ip: Option<String>,
     user_agent: Option<String>,
     metadata: Value,
+    context: Option<Value>,
     created_at: Timestamp,
     actor: Option<UserSummary>,
     target_user: Option<UserSummary>,
@@ -171,6 +174,7 @@ pub async fn index(
                 | SecurityEvent::severity.contains(term)
                 | SecurityEvent::subject.contains(term)
                 | SecurityEvent::ip.contains(term)
+                | SecurityEvent::context.path("request_id").eq(term)
                 | SecurityEvent::user.exists_where(User::name.contains(term) | User::email.contains(term))
                 | SecurityEvent::target_user.exists_where(User::name.contains(term) | User::email.contains(term)),
         );
@@ -192,10 +196,13 @@ pub async fn index(
             id: event.id,
             event: event.event,
             severity: event.severity,
+            user_id: event.user_id,
+            target_user_id: event.target_user_id,
             subject: event.subject,
             ip: event.ip,
             user_agent: event.user_agent,
             metadata: event.metadata,
+            context: event.context,
             created_at: event.created_at,
             actor: event.user.as_ref().map(UserSummary::from),
             target_user: event.target_user.as_ref().map(UserSummary::from),
