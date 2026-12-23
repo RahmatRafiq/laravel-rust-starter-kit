@@ -121,7 +121,6 @@ static UPLOAD_MARKERS: LazyLock<Vec<(bytes::Regex, &str)>> = LazyLock::new(|| {
         (r"<\?php", "php_tag"),
         (r"<\?=", "php_short_echo_tag"),
         (r"<%@", "server_page_directive"),
-        (r"<script", "script_tag"),
         (r#"\beval\s*\(\s*["'$]"#, "eval_call"),
         (r#"\bbase64_decode\s*\(\s*["'$]"#, "base64_decode_call"),
         (r#"\bsystem\s*\(\s*["'$]"#, "system_call"),

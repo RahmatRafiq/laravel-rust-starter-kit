@@ -356,3 +356,29 @@ async fn a_clean_csv_imports_without_an_attack_event(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_post_body_with_script_markup_imports_normally(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/posts/import")
+        .acting_as(&admin)
+        .attach(
+            "file",
+            Attachment::from_data(
+                b"title,body\nTutorial,<script>alert(1)</script>\n".to_vec(),
+                "posts.csv",
+            ),
+        )
+        .await
+        .assert_redirect();
+
+    app.assert_database_has(
+        "posts",
+        json!({ "title": "Tutorial", "body": "<script>alert(1)</script>" }),
+    )
+    .await;
+    assert!(attack_events().await?.is_empty());
+
+    Ok(())
+}
