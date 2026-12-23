@@ -1,22 +1,25 @@
-# Rust
-/target
-
-# Node and Vite
-/node_modules
+*.log
+.DS_Store
+.env
+.env.backup
+.env.production
+/.cargo/config.local.toml
+/.codex
+/.cursor/
+/.idea
+/.nova
 /.vite
-
-# Vite build output and dev server hot file
+/.vscode
+/.zed
+/bootstrap/ssr
+/node_modules
 /public/build
 /public/hot
+/storage/framework/sessions/
+/target
+Thumbs.db
 
-# Vite SSR bundle
-/bootstrap/ssr
-
-# Local environment
-.env
-/.cargo/config.local.toml
-
-# Local AI planning notes and tool databases
+# Local AI planning notes, tool databases, and the static landing page build
 /docs/superpowers
 /sqlite_mcp_server.db
 /dist

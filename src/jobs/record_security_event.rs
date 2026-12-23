@@ -9,8 +9,8 @@ use crate::models::{SecurityEvent, User, sanitize_metadata};
 pub struct RecordSecurityEvent {
     pub event: String,
     pub severity: Option<String>,
-    pub user_id: Option<i64>,
-    pub target_user_id: Option<i64>,
+    pub user_id: Option<u64>,
+    pub target_user_id: Option<u64>,
     pub subject: Option<String>,
     pub ip: Option<String>,
     pub user_agent: Option<String>,
@@ -53,10 +53,10 @@ impl RecordSecurityEvent {
 
 /// Clears FK IDs if the user was deleted before this queued job ran, keeping the ID in metadata...
 async fn resolve_existing_user_id(
-    id: Option<i64>,
+    id: Option<u64>,
     fallback_key: &str,
     metadata: &mut Value,
-) -> laravel::Result<Option<i64>> {
+) -> laravel::Result<Option<u64>> {
     let Some(id) = id else {
         return Ok(None);
     };

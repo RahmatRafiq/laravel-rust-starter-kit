@@ -11,7 +11,7 @@ use crate::models::{Permission, Role, RolePolicy, SecurityEvent, User};
 
 #[derive(Serialize)]
 struct RoleItem {
-    id: i64,
+    id: u64,
     name: String,
     description: Option<String>,
     users_count: u64,
@@ -20,10 +20,10 @@ struct RoleItem {
 
 #[derive(Serialize)]
 struct RoleFormData {
-    id: i64,
+    id: u64,
     name: String,
     description: Option<String>,
-    permission_ids: Vec<i64>,
+    permission_ids: Vec<u64>,
 }
 
 const GRANT_DENIED: &str = "You cannot grant permissions you do not hold yourself.";
@@ -41,7 +41,7 @@ pub struct StoreRole {
     description: Option<String>,
     #[serde(default)]
     #[validate(bail, max_items(100), each(exists(Permission::id)))]
-    permission_ids: Vec<i64>,
+    permission_ids: Vec<u64>,
     #[serde(default)]
     inline: bool,
 }
@@ -55,7 +55,7 @@ pub struct UpdateRole {
     description: Option<String>,
     #[serde(default)]
     #[validate(bail, max_items(100), each(exists(Permission::id)))]
-    permission_ids: Vec<i64>,
+    permission_ids: Vec<u64>,
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>, Query(table): Query<TableQuery>) -> laravel::Result<Page> {
@@ -182,14 +182,14 @@ pub async fn update(
     }
 
     let current_permissions = role.permissions().get().await?;
-    let current: Vec<i64> = current_permissions.iter().map(|permission| permission.id).collect();
+    let current: Vec<u64> = current_permissions.iter().map(|permission| permission.id).collect();
     let mut prev_names: Vec<String> = current_permissions
         .into_iter()
         .map(|permission| permission.name)
         .collect();
     prev_names.sort();
 
-    let granted: Vec<i64> = form
+    let granted: Vec<u64> = form
         .permission_ids
         .iter()
         .copied()
@@ -237,7 +237,7 @@ pub async fn update(
     Ok(redirect!(index))
 }
 
-async fn permission_names(ids: &[i64]) -> laravel::Result<Vec<String>> {
+async fn permission_names(ids: &[u64]) -> laravel::Result<Vec<String>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
