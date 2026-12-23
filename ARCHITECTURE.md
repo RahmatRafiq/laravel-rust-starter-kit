@@ -26,7 +26,7 @@ This document gives contributors a quick map of how the Laravel for Rust Starter
 | `src/support/` | Zero-dependency shared utilities (`csv.rs`: RFC 4180 parser, formula-safe writer, email masking, import report types) |
 | `database/migrations/` | Forward-only Rust migrations using `laravel::db::Transaction` |
 | `database/seeders/` | Idempotent seeders for permissions, roles, demo users, and sample posts |
-| `resources/js/` | Inertia pages, layouts (`AppLayout`, `AuthLayout`), reusable UI (`DataTable`, `Combobox`, `DatePicker`, `CsvImportDialog`, `ImpersonationBanner`), and shared TS types |
+| `resources/js/` | Inertia pages, layouts (`AppLayout`, `AuthLayout`), reusable UI (`DataTable`, `Combobox`, `DatePicker`, `CsvImportSheet`, `ImpersonationBanner`), and shared TS types |
 | `tests/` | Integration/feature tests using `#[laravel::test]` with automatic DB transaction rollback |
 
 ## Key Flows

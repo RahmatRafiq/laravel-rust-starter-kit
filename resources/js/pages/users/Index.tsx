@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { CsvImportDialog } from '@/components/CsvImportDialog';
+import { CsvImportSheet } from '@/components/CsvImportSheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Combobox } from '@/components/ui/combobox';
@@ -328,7 +328,7 @@ export default function UsersIndex({ users, roles, table, can }: Props) {
                 />
             </div>
 
-            <CsvImportDialog
+            <CsvImportSheet
                 open={importOpen}
                 onOpenChange={setImportOpen}
                 title="Import users from CSV"

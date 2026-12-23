@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, Download, Eye, Pencil, Plus, Trash2, Upload } 
 import { useCallback, useMemo, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { CsvImportDialog } from '@/components/CsvImportDialog';
+import { CsvImportSheet } from '@/components/CsvImportSheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnDef } from '@/components/ui/data-table';
@@ -296,7 +296,7 @@ export default function PostsIndex({ posts, filters, table, counts, trash_retent
                     }
                 />
 
-                <CsvImportDialog
+                <CsvImportSheet
                     open={importOpen}
                     onOpenChange={setImportOpen}
                     title="Import posts from CSV"
