@@ -8,6 +8,7 @@ import {
     functionalUpdate,
     type PaginationState,
     type RowData,
+    metaHelper,
     rowExpandingFeature,
     rowPaginationFeature,
     rowSortingFeature,
@@ -48,7 +49,7 @@ export const dataTableFeatures = tableFeatures({
     rowExpandingFeature,
     expandedRowModel: createExpandedRowModel(),
     rowPaginationFeature,
-    columnMeta: {} as { sticky?: 'left' },
+    columnMeta: metaHelper<{ sticky?: 'left' }>(),
 });
 
 function visitWithQuery(changes: Record<string, string | number | null>) {

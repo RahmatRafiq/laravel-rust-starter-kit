@@ -72,7 +72,7 @@ function Summary({ event }: { event: SecurityEventRow }) {
                     <Field label="Actor">
                         {event.actor ? <UserValue user={event.actor} /> : 'System / Guest'}
                         {impersonator && (
-                            <span className="mt-1 block break-words text-muted-foreground">
+                            <span className="mt-1 block break-words text-muted-foreground [word-break:normal]">
                                 Performed via impersonation by {impersonator.email ?? `user #${impersonator.id}`}
                             </span>
                         )}

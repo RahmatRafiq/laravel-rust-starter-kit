@@ -51,9 +51,9 @@ HTTP Request
   -> /security admin DataTable (gated by security.view)
 ```
 
-- The nullable `context` column holds `{request_id, method, route?, impersonator?: {id, email}}`, and is `null` for events recorded outside a request. `route` is the matched route pattern (such as `/users/{user}`), never the raw path. The impersonator's email is a snapshot taken when the queued job writes the event (`null` if the account no longer exists by then). `impersonation.started` has no impersonator, since the admin is already the actor.
+- The nullable `context` column holds `{request_id, method, route?, impersonator?: {id, email}}`, and is `null` outside a request (console, scheduler); a job dispatched from a request inherits that request's context. `route` is the matched route pattern (such as `/users/{user}`), never the raw path. The impersonator's email is a snapshot taken when the queued job writes the event (`null` if the account no longer exists by then). `impersonation.started` has no impersonator, since the admin is already the actor.
 - `request_id` keeps a client-supplied `X-Request-Id` header, so treat it as a correlation aid rather than proof of origin. It is reliable only when a trusted proxy overwrites the header.
-- Request payloads and bodies are deliberately never stored, following OWASP logging guidance.
+- Request payloads and bodies are deliberately never stored, in line with OWASP's advice to keep sensitive data out of logs.
 - On `/security`, the pinned event name opens `SecurityEventSheet` (summary and raw JSON tabs). The search box also matches an exact request ID.
 - `SecurityEventKind` (`src/models/security_event.rs`) is the catalog: it defines each event name, its default severity, and whether it is spike monitored or capped. Severity overrides are cached and invalidated when changed.
 - Recording never fails the request; errors are reported.
