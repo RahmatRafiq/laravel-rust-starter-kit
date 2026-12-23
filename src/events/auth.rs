@@ -8,3 +8,10 @@ pub struct LoginSucceeded {
     pub email: String,
     pub remember: bool,
 }
+
+/// A submission of the forgot-password form, whether or not the email has an account. The
+/// framework's `PasswordResetLinkSent` also fires for invitations, so it can't stand in for this.
+#[derive(Event)]
+pub struct PasswordResetRequested {
+    pub email: String,
+}

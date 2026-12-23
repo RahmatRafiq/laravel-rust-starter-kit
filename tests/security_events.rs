@@ -3,6 +3,7 @@ use app::mail::SecuritySpikeAlert;
 use app::models::{Permission, Role, SecurityEvent, SecurityEventKind, Severity, User};
 use app::seeders;
 use laravel::auth::ResetPasswordEmail;
+use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::{mail, queue};
@@ -171,8 +172,9 @@ async fn password_reset_flow_and_registration_are_recorded(app: Application) -> 
 
     let requested = recorded(SecurityEventKind::AuthPasswordResetRequested).await?;
     assert_eq!(requested.len(), 1);
-    assert_eq!(requested[0].user_id, Some(user.id));
+    assert_eq!(requested[0].user_id, None);
     assert_eq!(requested[0].subject.as_deref(), Some(user.email.as_str()));
+    assert_eq!(requested[0].metadata["email"], json!(user.email));
 
     let token = mail.queued::<ResetPasswordEmail>()[0].mailable().token.clone();
     app.post("/reset-password")
@@ -209,6 +211,59 @@ async fn password_reset_flow_and_registration_are_recorded(app: Application) -> 
     assert_eq!(registered[0].subject.as_deref(), Some("taylor@example.com"));
     // Registration logs the user in without going through the login form.
     assert!(recorded(SecurityEventKind::AuthLoginSucceeded).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn password_reset_requests_for_unknown_emails_are_recorded(app: Application) -> laravel::Result<()> {
+    app.post("/forgot-password")
+        .form([("email", "nobody@example.com")])
+        .await
+        .assert_redirect();
+
+    let requested = SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(SecurityEventKind::AuthPasswordResetRequested.as_str()))
+        .get()
+        .await?;
+    assert_eq!(requested.len(), 1);
+    assert_eq!(requested[0].user_id, None);
+    assert_eq!(requested[0].subject.as_deref(), Some("nobody@example.com"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn inviting_or_importing_users_records_no_password_reset_request(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/users")
+        .acting_as(&admin)
+        .json(json!({ "name": "New Member", "email": "new@example.com", "verified": true }))
+        .await
+        .assert_redirect_to("/users");
+
+    app.post("/users/import")
+        .acting_as(&admin)
+        .attach(
+            "file",
+            Attachment::from_data(
+                b"name,email,verified\nAlice,alice@example.com,true\n".to_vec(),
+                "users.csv",
+            ),
+        )
+        .await
+        .assert_redirect();
+
+    // Both invitations went out, so the absence below is not a skipped send.
+    mail.assert_queued_times::<ResetPasswordEmail>(2);
+    assert!(
+        !SecurityEvent::query()
+            .filter(SecurityEvent::event.eq(SecurityEventKind::AuthPasswordResetRequested.as_str()))
+            .exists()
+            .await?
+    );
 
     Ok(())
 }

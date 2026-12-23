@@ -1,10 +1,10 @@
 // These stay synchronous: the recorder reads the client IP and user agent from the request's context.
 
-use laravel::auth::events::{LoginFailed, LoginThrottled, PasswordReset, PasswordResetLinkSent, Registered};
+use laravel::auth::events::{LoginFailed, LoginThrottled, PasswordReset, Registered};
 use laravel::event::{Event, listener};
 use serde_json::json;
 
-use crate::events::auth::LoginSucceeded;
+use crate::events::auth::{LoginSucceeded, PasswordResetRequested};
 use crate::models::{SecurityEvent, SecurityEventKind, User};
 
 #[listener]
@@ -48,10 +48,10 @@ pub async fn record_registered(event: Event<Registered<User>>) {
 }
 
 #[listener]
-pub async fn record_password_reset_link_sent(event: Event<PasswordResetLinkSent<User>>) {
+pub async fn record_password_reset_requested(event: Event<PasswordResetRequested>) {
     SecurityEvent::record(SecurityEventKind::AuthPasswordResetRequested)
-        .user(&event.user)
-        .subject(&event.user.email)
+        .subject(&event.email)
+        .metadata(json!({ "email": &event.email }))
         .dispatch()
         .await;
 }
