@@ -1,13 +1,17 @@
 use std::collections::BTreeMap;
 
 use laravel::auth::policy;
-use laravel::context;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::rate_limit::{self, Limit};
 use laravel::time::{Dates, Timestamp, ToSpan};
+use laravel::{cache, context};
 use serde_json::{Map, Value, json};
 
+use crate::config::security::Security;
 use crate::jobs::RecordSecurityEvent;
 use crate::models::{Permission, User};
+
+const SEVERITIES_CACHE_KEY: &str = "security:severities";
 
 const SENSITIVE_KEY_PARTS: &[&str] = &[
     "password",
@@ -177,10 +181,9 @@ impl SecurityEventKind {
 
     pub fn capped(self) -> bool {
         match self {
+            Self::AuthRateLimited | Self::AuthzDenied => true,
             Self::AuthLoginSucceeded
             | Self::AuthLoginFailed
-            | Self::AuthRateLimited
-            | Self::AuthzDenied
             | Self::RoleAssigned
             | Self::RolePermissionsChanged
             | Self::UserCreated
@@ -197,27 +200,39 @@ impl SecurityEventKind {
 }
 
 impl SecurityEvent {
-    pub async fn resolve_severity(kind: SecurityEventKind) -> laravel::Result<Severity> {
-        let override_row = SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(kind.as_str())).await?;
+    pub const IP_CONTEXT_KEY: &str = "security.ip";
+    pub const USER_AGENT_CONTEXT_KEY: &str = "security.user_agent";
 
-        Ok(override_row
-            .and_then(|row| Severity::parse(&row.severity))
+    pub async fn resolve_severity(kind: SecurityEventKind) -> laravel::Result<Severity> {
+        Ok(Self::effective_severities()
+            .await?
+            .get(kind.as_str())
+            .and_then(|severity| Severity::parse(severity))
             .unwrap_or_else(|| kind.default_severity()))
     }
 
     pub async fn effective_severities() -> laravel::Result<BTreeMap<String, String>> {
-        let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
-            .iter()
-            .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
-            .collect();
+        cache::remember(SEVERITIES_CACHE_KEY, 1.hours(), async || {
+            let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
+                .iter()
+                .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
+                .collect();
 
-        for row in SecurityEventSeverity::query().get().await? {
-            if Severity::parse(&row.severity).is_some() {
-                map.insert(row.event, row.severity);
+            for row in SecurityEventSeverity::query().get().await? {
+                if Severity::parse(&row.severity).is_some() {
+                    map.insert(row.event, row.severity);
+                }
             }
-        }
 
-        Ok(map)
+            Ok(map)
+        })
+        .await
+    }
+
+    pub async fn forget_severities() -> laravel::Result<()> {
+        cache::forget(SEVERITIES_CACHE_KEY).await?;
+
+        Ok(())
     }
 
     pub fn record(kind: SecurityEventKind) -> SecurityEventRecorder {
@@ -287,8 +302,12 @@ impl SecurityEventRecorder {
     }
 
     pub async fn dispatch(self) {
-        let ip = context::get_hidden::<String>("security.ip");
-        let user_agent = context::get_hidden::<String>("security.user_agent");
+        let ip = context::get_hidden::<String>(SecurityEvent::IP_CONTEXT_KEY);
+        let user_agent = context::get_hidden::<String>(SecurityEvent::USER_AGENT_CONTEXT_KEY);
+
+        if self.kind.capped() && self.over_cap(ip.as_deref()).await {
+            return;
+        }
 
         let job = RecordSecurityEvent {
             event: self.kind.as_str().to_owned(),
@@ -304,6 +323,31 @@ impl SecurityEventRecorder {
 
         if let Err(error) = job.dispatch().await {
             laravel::report(error);
+        }
+    }
+
+    // Capping at the spike threshold keeps a flood from filling the table while still tripping the alert.
+    async fn over_cap(&self, ip: Option<&str>) -> bool {
+        let (threshold, window_minutes) = {
+            let config = laravel::config();
+            let security = config.section::<Security>();
+            (security.spike_threshold, security.spike_window_minutes)
+        };
+        let key = format!(
+            "security:cap:{}:{}:{}",
+            self.kind.as_str(),
+            ip.unwrap_or("-"),
+            self.subject.as_deref().unwrap_or("-")
+        );
+        let limit = Limit::per(threshold.max(1) as u32, window_minutes.max(1).minutes());
+
+        match rate_limit::attempt(&key, limit).await {
+            Ok(outcome) => outcome.is_err(),
+            // A broken limiter must not lose audit data.
+            Err(error) => {
+                laravel::report(error);
+                false
+            }
         }
     }
 }

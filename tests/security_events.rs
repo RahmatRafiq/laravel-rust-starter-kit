@@ -682,6 +682,11 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
             .contains(&kind),
             "spike monitoring for {kind:?}"
         );
+        assert_eq!(
+            kind.capped(),
+            [SecurityEventKind::AuthRateLimited, SecurityEventKind::AuthzDenied].contains(&kind),
+            "flood cap for {kind:?}"
+        );
     }
 
     assert_eq!(SecurityEventKind::AuthLoginFailed.as_str(), "auth.login_failed");
@@ -762,6 +767,78 @@ async fn a_failing_recorder_never_fails_the_request(app: Application) -> laravel
         .form([("email", user.email.as_str()), ("password", "super-secret-password")])
         .await
         .assert_redirect_to("/dashboard");
+
+    Ok(())
+}
+
+fn app_with_low_spike_threshold() -> Application {
+    app::testing::configure()
+        .with_env("SECURITY_SPIKE_THRESHOLD", "3")
+        .create()
+}
+
+#[laravel::test(app = app_with_low_spike_threshold)]
+async fn capped_events_stop_at_the_spike_threshold_per_window_but_still_alert(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+    let user = User::factory().create().await?;
+    let denials = || SecurityEvent::query().filter(SecurityEvent::event.eq(SecurityEventKind::AuthzDenied.as_str()));
+
+    for _ in 0..10 {
+        app.get("/security").acting_as(&user).await.assert_forbidden();
+    }
+
+    assert_eq!(denials().count().await?, 3);
+    assert_eq!(app::console::detect_security_spikes().await?, 1);
+    mail.assert_queued_to::<SecuritySpikeAlert>(&admin.email);
+    mail.assert_queued_times::<SecuritySpikeAlert>(1);
+
+    app.get("/security")
+        .with_ip([203, 0, 113, 9])
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    app.get("/roles").acting_as(&user).await.assert_forbidden();
+    assert_eq!(denials().count().await?, 5);
+
+    app.travel(16.minutes());
+    app.get("/security").acting_as(&user).await.assert_forbidden();
+    assert_eq!(denials().count().await?, 6);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changed_severity_rules_apply_to_the_next_event(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
+        .subject("before-rule-change")
+        .dispatch()
+        .await;
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEventKind::ExportRequested.as_str(), "severity": Severity::High.as_str() },
+            ]
+        }))
+        .await
+        .assert_redirect_to("/security");
+
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
+        .subject("after-rule-change")
+        .dispatch()
+        .await;
+
+    let rows = SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(SecurityEventKind::ExportRequested.as_str()))
+        .order_by(SecurityEvent::id.asc())
+        .get()
+        .await?;
+    assert_eq!(rows[0].severity, Severity::Info.as_str());
+    assert_eq!(rows[1].severity, Severity::High.as_str());
 
     Ok(())
 }

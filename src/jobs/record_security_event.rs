@@ -22,9 +22,17 @@ pub struct RecordSecurityEvent {
 impl RecordSecurityEvent {
     pub async fn handle(self) -> laravel::Result<()> {
         let mut metadata = sanitize_metadata(self.metadata);
-        let user_id = resolve_existing_user_id(self.user_id, "original_user_id", &mut metadata).await?;
+        let ids: Vec<u64> = [self.user_id, self.target_user_id].into_iter().flatten().collect();
+        let existing: Vec<u64> = User::query()
+            .filter(User::id.is_in(ids))
+            .get()
+            .await?
+            .iter()
+            .map(|user| user.id)
+            .collect();
+        let user_id = keep_existing_user_id(self.user_id, &existing, "original_user_id", &mut metadata);
         let target_user_id =
-            resolve_existing_user_id(self.target_user_id, "original_target_user_id", &mut metadata).await?;
+            keep_existing_user_id(self.target_user_id, &existing, "original_target_user_id", &mut metadata);
         let severity = match self.severity.as_deref().and_then(Severity::parse) {
             Some(severity) => severity,
             None => match SecurityEventKind::parse(&self.event) {
@@ -51,22 +59,16 @@ impl RecordSecurityEvent {
 }
 
 /// Clears FK IDs if the user was deleted before this queued job ran, keeping the ID in metadata...
-async fn resolve_existing_user_id(
-    id: Option<u64>,
-    fallback_key: &str,
-    metadata: &mut Value,
-) -> laravel::Result<Option<u64>> {
-    let Some(id) = id else {
-        return Ok(None);
-    };
+fn keep_existing_user_id(id: Option<u64>, existing: &[u64], fallback_key: &str, metadata: &mut Value) -> Option<u64> {
+    let id = id?;
 
-    if User::find(id).await?.is_some() {
-        return Ok(Some(id));
+    if existing.contains(&id) {
+        return Some(id);
     }
 
     if let Some(map) = metadata.as_object_mut() {
         map.entry(fallback_key.to_owned()).or_insert_with(|| json!(id));
     }
 
-    Ok(None)
+    None
 }

@@ -12,11 +12,11 @@ const MAX_USER_AGENT_LEN: usize = 512;
 
 #[middleware]
 pub async fn capture_security_context(request: Request, next: Next) -> Response {
-    context::add_hidden("security.ip", request.ip().to_string());
+    context::add_hidden(SecurityEvent::IP_CONTEXT_KEY, request.ip().to_string());
 
     if let Some(user_agent) = request.header("user-agent") {
         let user_agent: String = user_agent.chars().take(MAX_USER_AGENT_LEN).collect();
-        context::add_hidden("security.user_agent", user_agent);
+        context::add_hidden(SecurityEvent::USER_AGENT_CONTEXT_KEY, user_agent);
     }
 
     next.run(request).await
