@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Eye, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { SecurityEventSheet } from '@/components/SecurityEventSheet';
@@ -103,6 +103,25 @@ export default function SecurityIndex({
     const columns = useMemo<DataTableColumnDef<SecurityEventRow>[]>(
         () => [
             {
+                accessorKey: 'event',
+                header: 'Event',
+                enableHiding: false,
+                meta: { sticky: 'left' },
+                cell: ({ row }) => (
+                    <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        className="cursor-pointer rounded-xs font-mono text-xs text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        onClick={() => {
+                            setViewingEvent(row.original);
+                            setEventOpen(true);
+                        }}
+                    >
+                        {row.original.event}
+                    </button>
+                ),
+            },
+            {
                 accessorKey: 'created_at',
                 header: 'Time',
                 cell: ({ row }) => (
@@ -119,11 +138,6 @@ export default function SecurityIndex({
                         {severityLabel(row.original.severity)}
                     </Badge>
                 ),
-            },
-            {
-                accessorKey: 'event',
-                header: 'Event',
-                cell: ({ row }) => <span className="font-mono text-xs text-foreground">{row.original.event}</span>,
             },
             {
                 id: 'actor',
@@ -182,27 +196,6 @@ export default function SecurityIndex({
                 header: 'IP',
                 cell: ({ row }) => (
                     <span className="font-mono text-xs text-muted-foreground">{row.original.ip ?? '—'}</span>
-                ),
-            },
-            {
-                id: 'actions',
-                header: () => <span className="sr-only">Actions</span>,
-                enableSorting: false,
-                enableHiding: false,
-                cell: ({ row }) => (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        aria-label="View details"
-                        onClick={() => {
-                            setViewingEvent(row.original);
-                            setEventOpen(true);
-                        }}
-                    >
-                        <Eye className="size-4" />
-                    </Button>
                 ),
             },
         ],
@@ -346,16 +339,13 @@ export default function SecurityIndex({
                     </div>
                 </div>
 
-                {/* The table scrolls sideways on most screens; pin the last column so "View details" stays reachable. */}
-                <div className="[&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-card [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-muted">
-                    <DataTable
-                        paginator={events}
-                        query={table}
-                        columns={columns}
-                        searchPlaceholder="Search by event, severity, subject, IP, request ID, or user..."
-                        emptyText="No security events found."
-                    />
-                </div>
+                <DataTable
+                    paginator={events}
+                    query={table}
+                    columns={columns}
+                    searchPlaceholder="Search by event, severity, subject, IP, request ID, or user..."
+                    emptyText="No security events found."
+                />
             </div>
 
             <SecurityEventSheet event={viewingEvent} open={eventOpen} onOpenChange={setEventOpen} />
