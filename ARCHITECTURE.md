@@ -52,7 +52,7 @@ HTTP Request
 
 - `SecurityEventKind` (`src/models/security_event.rs`) is the catalog: it defines each event name, its default severity, and whether it is spike monitored or capped. Severity overrides are cached and invalidated when changed.
 - Recording never fails the request; errors are reported.
-- `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per IP and subject at `SECURITY_SPIKE_THRESHOLD` per `SECURITY_SPIKE_WINDOW_MINUTES`, which limits repeats from one IP and subject (not a global limit; `auth.login_failed` is not capped) while still letting the spike alert trip.
+- `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per client network (IPv4 address or IPv6 `/64`) and subject: a burst of `SECURITY_SPIKE_THRESHOLD`, then about that many per `SECURITY_SPIKE_WINDOW_MINUTES`. This limits repeats from one client network and subject (not a global limit; `auth.login_failed` is not capped) while still letting the spike alert trip.
 - Logins are limited to 5 per minute per email and client network (IPv4 address or IPv6 `/64`); a locked-out attempt returns a validation error on the email field.
 - `PasswordChanged` and `EmailChanged` are also heard by `account_notifications.rs`, which queues a notice to the owner (to the old address for an email change).
 
@@ -73,7 +73,7 @@ Scheduled tasks in `src/console/mod.rs`:
 
 - **Export** (`GET /users/export`, `GET /posts/export`):
   1. Generate a `uuid7` `export_id` and record `export.requested` **before** checking/building the file.
-  2. Check `users.export` / `posts.export` permission; on failure, return `403`, which is recorded at most once as `authz.denied` (subject to the per-IP and subject cap).
+  2. Check `users.export` / `posts.export` permission; on failure, return `403`, which is recorded at most once as `authz.denied` (subject to the per client network and subject cap).
   3. Apply the same search/filter/sort (and post visibility) rules as the DataTable and count rows against `SECURITY_EXPORT_MAX_ROWS`; if exceeded, record `export.denied` (`reason: "row_limit_exceeded"`) and return `422`.
   4. Never export `password` or `remember_token`; mask user emails by default (`a***@example.com`); prefix spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'`.
   5. Record `export.completed` (metadata only: `export_id`, `table`, `row_count`, `columns`, `filters` — never row data) and stream `Download` with header `X-Export-Id`.

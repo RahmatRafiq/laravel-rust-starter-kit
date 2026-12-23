@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - Upgraded `laravel-rust` from `0.4` to `0.5`.
 - A locked-out login now shows a validation error on the email field instead of a `429` page; logins use the framework limiter (5 per minute per email and IPv4 address or IPv6 `/64` network).
-- `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per IP and subject at `SECURITY_SPIKE_THRESHOLD` per `SECURITY_SPIKE_WINDOW_MINUTES`.
+- `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per client network (IPv4 address or IPv6 `/64`) and subject: a burst of `SECURITY_SPIKE_THRESHOLD`, then about that many per `SECURITY_SPIKE_WINDOW_MINUTES`.
 - The `403` middleware is now `record_denied_requests` and also records `429` responses.
 - Severity rules are cached, and retention pruning deletes in batches of 1,000.
 
