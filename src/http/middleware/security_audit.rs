@@ -23,7 +23,7 @@ pub async fn capture_security_context(request: Request, next: Next) -> Response 
 }
 
 #[middleware]
-pub async fn record_authorization_denials(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+pub async fn record_denied_requests(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
     let method = request.method().to_string();
     let path = request.path().to_owned();
     let route_uri = request.current_route().map(|route| route.uri().to_owned());
@@ -31,27 +31,29 @@ pub async fn record_authorization_denials(auth: Auth<User>, request: Request, ne
 
     let response = next.run(request).await;
 
-    if response.status() == StatusCode::FORBIDDEN {
-        let is_csrf = response.error().is_some_and(|error| error.is::<TokenMismatch>());
-
-        if !is_csrf {
-            let user_id = auth.user().await.ok().flatten().map(|user| user.id);
-            let subject = format!("{method} {}", route_uri.as_deref().unwrap_or(&path));
-            let reason = response.error().map(errors::public_message);
-
-            SecurityEvent::record(SecurityEventKind::AuthzDenied)
-                .user_id(user_id)
-                .subject(subject)
-                .metadata(json!({
-                    "method": method,
-                    "path": path,
-                    "handler": route_handler,
-                    "reason": reason,
-                }))
-                .dispatch()
-                .await;
+    let kind = match response.status() {
+        StatusCode::FORBIDDEN if !response.error().is_some_and(|error| error.is::<TokenMismatch>()) => {
+            SecurityEventKind::AuthzDenied
         }
-    }
+        StatusCode::TOO_MANY_REQUESTS => SecurityEventKind::RequestThrottled,
+        _ => return Ok(response),
+    };
+
+    let user_id = auth.user().await.ok().flatten().map(|user| user.id);
+    let subject = format!("{method} {}", route_uri.as_deref().unwrap_or(&path));
+    let reason = response.error().map(errors::public_message);
+
+    SecurityEvent::record(kind)
+        .user_id(user_id)
+        .subject(subject)
+        .metadata(json!({
+            "method": method,
+            "path": path,
+            "handler": route_handler,
+            "reason": reason,
+        }))
+        .dispatch()
+        .await;
 
     Ok(response)
 }

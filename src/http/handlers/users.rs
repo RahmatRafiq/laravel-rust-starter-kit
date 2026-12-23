@@ -8,7 +8,7 @@ use laravel::str;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::events::accounts::{UserCreated, UserDeleted};
+use crate::events::accounts::{EmailChanged, UserCreated, UserDeleted, UserUpdated};
 use crate::http::table::TableQuery;
 use crate::models::{Role, User, UserPolicy};
 
@@ -191,20 +191,51 @@ pub async fn edit(Authenticated(user): Authenticated<User>, target: User) -> lar
 }
 
 pub async fn update(
+    Authenticated(actor): Authenticated<User>,
     mut target: User,
     verification: EmailVerification<User>,
     Valid(form): Valid<UpdateUser>,
 ) -> laravel::Result<Redirect> {
-    let email_changed = form.email != target.email;
+    let old_email = target.email.clone();
+    let email_changed = form.email != old_email;
+    let email_verified_at = target.verified_at_for(&form.email);
+    let changed: Vec<String> = [
+        ("name", form.name != target.name),
+        ("email", email_changed),
+        ("email_verified_at", email_verified_at != target.email_verified_at),
+    ]
+    .into_iter()
+    .filter(|(_, differs)| *differs)
+    .map(|(field, _)| field.to_owned())
+    .collect();
 
     update!(target {
         name: &form.name,
         email: &form.email,
-        email_verified_at: target.verified_at_for(&form.email),
+        email_verified_at: email_verified_at,
     })
     .await?;
 
+    if !changed.is_empty() {
+        laravel::event::dispatch(UserUpdated {
+            actor_id: actor.id,
+            user_id: target.id,
+            email: target.email.clone(),
+            changed,
+        })
+        .await?;
+    }
+
     if email_changed {
+        laravel::event::dispatch(EmailChanged {
+            actor_id: actor.id,
+            user_id: target.id,
+            name: target.name.clone(),
+            old_email,
+            new_email: target.email.clone(),
+        })
+        .await?;
+
         verification.send_link(&target).await?;
     }
 

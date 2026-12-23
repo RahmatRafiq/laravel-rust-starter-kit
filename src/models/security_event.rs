@@ -101,6 +101,13 @@ pub enum SecurityEventKind {
     ExportDenied,
     ImportCompleted,
     SecuritySeverityChanged,
+    AuthPasswordChanged,
+    UserUpdated,
+    UserEmailChanged,
+    UserAccountDeleted,
+    RoleDeleted,
+    PermissionCreated,
+    RequestThrottled,
 }
 
 impl SecurityEventKind {
@@ -123,6 +130,13 @@ impl SecurityEventKind {
         Self::ExportDenied,
         Self::ImportCompleted,
         Self::SecuritySeverityChanged,
+        Self::AuthPasswordChanged,
+        Self::UserUpdated,
+        Self::UserEmailChanged,
+        Self::UserAccountDeleted,
+        Self::RoleDeleted,
+        Self::PermissionCreated,
+        Self::RequestThrottled,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -145,6 +159,13 @@ impl SecurityEventKind {
             Self::ExportDenied => "export.denied",
             Self::ImportCompleted => "import.completed",
             Self::SecuritySeverityChanged => "security.severity_changed",
+            Self::AuthPasswordChanged => "auth.password_changed",
+            Self::UserUpdated => "user.updated",
+            Self::UserEmailChanged => "user.email_changed",
+            Self::UserAccountDeleted => "user.account_deleted",
+            Self::RoleDeleted => "role.deleted",
+            Self::PermissionCreated => "permission.created",
+            Self::RequestThrottled => "request.throttled",
         }
     }
 
@@ -155,14 +176,21 @@ impl SecurityEventKind {
     pub fn default_severity(self) -> Severity {
         match self {
             Self::RolePermissionsChanged => Severity::Critical,
-            Self::AuthzDenied | Self::AuthRateLimited | Self::ExportDenied | Self::SecuritySeverityChanged => {
-                Severity::High
-            }
+            Self::AuthzDenied
+            | Self::AuthRateLimited
+            | Self::ExportDenied
+            | Self::SecuritySeverityChanged
+            | Self::RoleDeleted => Severity::High,
             Self::AuthLoginFailed
             | Self::AuthPasswordReset
             | Self::RoleAssigned
             | Self::UserDeleted
-            | Self::ImpersonationStarted => Severity::Warning,
+            | Self::ImpersonationStarted
+            | Self::AuthPasswordChanged
+            | Self::UserEmailChanged
+            | Self::UserAccountDeleted
+            | Self::PermissionCreated
+            | Self::RequestThrottled => Severity::Warning,
             Self::AuthLoginSucceeded
             | Self::AuthRegistered
             | Self::AuthPasswordResetRequested
@@ -170,13 +198,14 @@ impl SecurityEventKind {
             | Self::ImpersonationStopped
             | Self::ExportRequested
             | Self::ExportCompleted
-            | Self::ImportCompleted => Severity::Info,
+            | Self::ImportCompleted
+            | Self::UserUpdated => Severity::Info,
         }
     }
 
     pub fn spike_monitored(self) -> bool {
         match self {
-            Self::AuthLoginFailed | Self::AuthRateLimited | Self::AuthzDenied => true,
+            Self::AuthLoginFailed | Self::AuthRateLimited | Self::AuthzDenied | Self::RequestThrottled => true,
             Self::AuthLoginSucceeded
             | Self::AuthRegistered
             | Self::AuthPasswordResetRequested
@@ -191,13 +220,19 @@ impl SecurityEventKind {
             | Self::ExportCompleted
             | Self::ExportDenied
             | Self::ImportCompleted
-            | Self::SecuritySeverityChanged => false,
+            | Self::SecuritySeverityChanged
+            | Self::AuthPasswordChanged
+            | Self::UserUpdated
+            | Self::UserEmailChanged
+            | Self::UserAccountDeleted
+            | Self::RoleDeleted
+            | Self::PermissionCreated => false,
         }
     }
 
     pub fn capped(self) -> bool {
         match self {
-            Self::AuthRateLimited | Self::AuthzDenied => true,
+            Self::AuthRateLimited | Self::AuthzDenied | Self::RequestThrottled => true,
             Self::AuthLoginSucceeded
             | Self::AuthLoginFailed
             | Self::AuthRegistered
@@ -213,7 +248,13 @@ impl SecurityEventKind {
             | Self::ExportCompleted
             | Self::ExportDenied
             | Self::ImportCompleted
-            | Self::SecuritySeverityChanged => false,
+            | Self::SecuritySeverityChanged
+            | Self::AuthPasswordChanged
+            | Self::UserUpdated
+            | Self::UserEmailChanged
+            | Self::UserAccountDeleted
+            | Self::RoleDeleted
+            | Self::PermissionCreated => false,
         }
     }
 }

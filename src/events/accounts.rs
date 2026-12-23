@@ -43,3 +43,28 @@ pub struct ImpersonationStopped {
     pub target_email: Option<String>,
     pub reason: Option<String>,
 }
+
+/// `changed` holds field names only, so the audit trail never copies their values.
+#[derive(Event)]
+pub struct UserUpdated {
+    pub actor_id: u64,
+    pub user_id: u64,
+    pub email: String,
+    pub changed: Vec<String>,
+}
+
+#[derive(Event)]
+pub struct EmailChanged {
+    pub actor_id: u64,
+    pub user_id: u64,
+    pub name: String,
+    pub old_email: String,
+    pub new_email: String,
+}
+
+/// A user deleting their own account, dispatched while the row still exists.
+#[derive(Event)]
+pub struct AccountDeleted {
+    pub user_id: u64,
+    pub email: String,
+}

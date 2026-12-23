@@ -4,9 +4,12 @@ use laravel::auth::events::{LoginFailed, LoginThrottled, PasswordReset, Register
 use laravel::event::{Event, listener};
 use serde_json::json;
 
-use crate::events::access::{RolePermissionsChanged, SeverityRulesChanged};
-use crate::events::accounts::{ImpersonationStarted, ImpersonationStopped, RolesAssigned, UserCreated, UserDeleted};
-use crate::events::auth::{LoginSucceeded, PasswordResetRequested};
+use crate::events::access::{PermissionCreated, RoleDeleted, RolePermissionsChanged, SeverityRulesChanged};
+use crate::events::accounts::{
+    AccountDeleted, EmailChanged, ImpersonationStarted, ImpersonationStopped, RolesAssigned, UserCreated, UserDeleted,
+    UserUpdated,
+};
+use crate::events::auth::{LoginSucceeded, PasswordChanged, PasswordResetRequested};
 use crate::events::data_transfer::{ExportCompleted, ExportDenied, ExportRequested, ImportCompleted};
 use crate::models::{SecurityEvent, SecurityEventKind, User};
 
@@ -70,6 +73,15 @@ pub async fn record_password_reset(event: Event<PasswordReset<User>>) {
         .await;
 }
 
+#[listener]
+pub async fn record_password_changed(event: Event<PasswordChanged>) {
+    SecurityEvent::record(SecurityEventKind::AuthPasswordChanged)
+        .user_id(Some(event.user_id))
+        .subject(&event.email)
+        .dispatch()
+        .await;
+}
+
 // Accounts
 
 #[listener]
@@ -83,6 +95,42 @@ pub async fn record_user_created(event: Event<UserCreated>) {
             "email": &event.email,
             "verified": event.verified,
         }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_user_updated(event: Event<UserUpdated>) {
+    SecurityEvent::record(SecurityEventKind::UserUpdated)
+        .user_id(Some(event.actor_id))
+        .target_user_id(Some(event.user_id))
+        .subject(&event.email)
+        .metadata(json!({ "changed": &event.changed }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_email_changed(event: Event<EmailChanged>) {
+    SecurityEvent::record(SecurityEventKind::UserEmailChanged)
+        .user_id(Some(event.actor_id))
+        .target_user_id(Some(event.user_id))
+        .subject(&event.new_email)
+        .metadata(json!({
+            "old_email": &event.old_email,
+            "new_email": &event.new_email,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_account_deleted(event: Event<AccountDeleted>) {
+    // The job can run before the row is gone, after which the foreign key would null the only trace of the id.
+    SecurityEvent::record(SecurityEventKind::UserAccountDeleted)
+        .user_id(Some(event.user_id))
+        .subject(&event.email)
+        .metadata(json!({ "original_user_id": event.user_id, "email": &event.email }))
         .dispatch()
         .await;
 }
@@ -162,6 +210,30 @@ pub async fn record_role_permissions_changed(event: Event<RolePermissionsChanged
             "previous_permissions": &event.previous,
             "permissions": &event.permissions,
         }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_role_deleted(event: Event<RoleDeleted>) {
+    SecurityEvent::record(SecurityEventKind::RoleDeleted)
+        .user_id(Some(event.actor_id))
+        .subject(&event.role)
+        .metadata(json!({
+            "role_id": event.role_id,
+            "role": &event.role,
+            "permissions": &event.permissions,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_permission_created(event: Event<PermissionCreated>) {
+    SecurityEvent::record(SecurityEventKind::PermissionCreated)
+        .user_id(Some(event.actor_id))
+        .subject(&event.name)
+        .metadata(json!({ "permission_id": event.permission_id, "name": &event.name }))
         .dispatch()
         .await;
 }

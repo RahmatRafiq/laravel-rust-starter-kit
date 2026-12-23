@@ -5,6 +5,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
+use crate::events::accounts::{AccountDeleted, EmailChanged};
 use crate::models::User;
 
 #[laravel::input]
@@ -33,7 +34,8 @@ pub async fn update(
     verification: EmailVerification<User>,
     Valid(form): Valid<UpdateProfile>,
 ) -> laravel::Result<Redirect> {
-    let email_changed = form.email != user.email;
+    let old_email = user.email.clone();
+    let email_changed = form.email != old_email;
 
     update!(user {
         name: &form.name,
@@ -43,6 +45,15 @@ pub async fn update(
     .await?;
 
     if email_changed {
+        laravel::event::dispatch(EmailChanged {
+            actor_id: user.id,
+            user_id: user.id,
+            name: user.name.clone(),
+            old_email,
+            new_email: user.email.clone(),
+        })
+        .await?;
+
         verification.send_link(&user).await?;
     }
 
@@ -60,6 +71,12 @@ pub async fn destroy(
     if user.is_last_admin().await? {
         invalid!(password => "You are the last administrator. Assign another administrator before deleting your account.");
     }
+
+    laravel::event::dispatch(AccountDeleted {
+        user_id: user.id,
+        email: user.email.clone(),
+    })
+    .await?;
 
     auth.logout().await?;
     user.delete().await?;

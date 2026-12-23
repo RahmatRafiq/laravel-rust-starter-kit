@@ -16,3 +16,18 @@ pub struct SeverityRulesChanged {
     pub changes: Value,
     pub reset_to_defaults: bool,
 }
+
+#[derive(Event)]
+pub struct RoleDeleted {
+    pub actor_id: u64,
+    pub role_id: u64,
+    pub role: String,
+    pub permissions: Vec<String>,
+}
+
+#[derive(Event)]
+pub struct PermissionCreated {
+    pub actor_id: u64,
+    pub permission_id: u64,
+    pub name: String,
+}

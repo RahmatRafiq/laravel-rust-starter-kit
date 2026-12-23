@@ -15,3 +15,10 @@ pub struct LoginSucceeded {
 pub struct PasswordResetRequested {
     pub email: String,
 }
+
+#[derive(Event)]
+pub struct PasswordChanged {
+    pub user_id: u64,
+    pub name: String,
+    pub email: String,
+}

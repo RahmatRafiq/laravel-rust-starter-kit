@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::events::access::RolePermissionsChanged;
+use crate::events::access::{RoleDeleted, RolePermissionsChanged};
 use crate::http::table::TableQuery;
 use crate::models::{Permission, Role, RolePolicy, User};
 
@@ -251,7 +251,26 @@ async fn permission_names(ids: &[u64]) -> laravel::Result<Vec<String>> {
 pub async fn destroy(Authenticated(user): Authenticated<User>, role: Role) -> laravel::Result<Redirect> {
     user.authorize(RolePolicy::delete, &role).await?;
 
+    let role_id = role.id;
+    let name = role.name.clone();
+    let mut permissions: Vec<String> = role
+        .permissions()
+        .get()
+        .await?
+        .into_iter()
+        .map(|permission| permission.name)
+        .collect();
+    permissions.sort();
+
     role.delete().await?;
+
+    laravel::event::dispatch(RoleDeleted {
+        actor_id: user.id,
+        role_id,
+        role: name,
+        permissions,
+    })
+    .await?;
 
     inertia::flash(
         "toast",

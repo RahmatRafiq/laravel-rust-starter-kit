@@ -812,8 +812,15 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         (SecurityEventKind::ExportDenied, "export.denied"),
         (SecurityEventKind::ImportCompleted, "import.completed"),
         (SecurityEventKind::SecuritySeverityChanged, "security.severity_changed"),
+        (SecurityEventKind::AuthPasswordChanged, "auth.password_changed"),
+        (SecurityEventKind::UserUpdated, "user.updated"),
+        (SecurityEventKind::UserEmailChanged, "user.email_changed"),
+        (SecurityEventKind::UserAccountDeleted, "user.account_deleted"),
+        (SecurityEventKind::RoleDeleted, "role.deleted"),
+        (SecurityEventKind::PermissionCreated, "permission.created"),
+        (SecurityEventKind::RequestThrottled, "request.throttled"),
     ];
-    assert_eq!(SecurityEventKind::ALL.len(), 18);
+    assert_eq!(SecurityEventKind::ALL.len(), 25);
     assert_eq!(names.len(), SecurityEventKind::ALL.len());
     for (kind, name) in names {
         assert_eq!(kind.as_str(), name);
@@ -828,13 +835,19 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
                 SecurityEventKind::AuthLoginFailed,
                 SecurityEventKind::AuthRateLimited,
                 SecurityEventKind::AuthzDenied,
+                SecurityEventKind::RequestThrottled,
             ]
             .contains(&kind),
             "spike monitoring for {kind:?}"
         );
         assert_eq!(
             kind.capped(),
-            [SecurityEventKind::AuthRateLimited, SecurityEventKind::AuthzDenied].contains(&kind),
+            [
+                SecurityEventKind::AuthRateLimited,
+                SecurityEventKind::AuthzDenied,
+                SecurityEventKind::RequestThrottled,
+            ]
+            .contains(&kind),
             "flood cap for {kind:?}"
         );
     }
@@ -852,6 +865,17 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         SecurityEventKind::RolePermissionsChanged.default_severity(),
         Severity::Critical
     );
+    for (kind, severity) in [
+        (SecurityEventKind::AuthPasswordChanged, Severity::Warning),
+        (SecurityEventKind::UserUpdated, Severity::Info),
+        (SecurityEventKind::UserEmailChanged, Severity::Warning),
+        (SecurityEventKind::UserAccountDeleted, Severity::Warning),
+        (SecurityEventKind::RoleDeleted, Severity::High),
+        (SecurityEventKind::PermissionCreated, Severity::Warning),
+        (SecurityEventKind::RequestThrottled, Severity::Warning),
+    ] {
+        assert_eq!(kind.default_severity(), severity, "default severity for {kind:?}");
+    }
     assert_eq!(Severity::parse("bogus"), None);
 
     Ok(())
@@ -1074,6 +1098,187 @@ async fn a_failing_cache_never_loses_severity_change_audits(app: Application) ->
     assert_eq!(audits.len(), 2);
     assert_eq!(audits[0].severity, Severity::Critical.as_str());
     assert_eq!(audits[1].severity, Severity::High.as_str());
+
+    Ok(())
+}
+
+async fn events_of(kind: SecurityEventKind) -> laravel::Result<Vec<SecurityEvent>> {
+    Ok(SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(kind.as_str()))
+        .order_by(SecurityEvent::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .collect())
+}
+
+#[laravel::test]
+async fn changing_password_is_recorded(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "old-password" }).await?;
+
+    app.put("/settings/password")
+        .acting_as(&user)
+        .form([
+            ("current_password", "old-password"),
+            ("password", "new-password"),
+            ("password_confirmation", "new-password"),
+        ])
+        .await
+        .assert_redirect();
+
+    let changed = events_of(SecurityEventKind::AuthPasswordChanged).await?;
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].user_id, Some(user.id));
+    assert_eq!(changed[0].subject.as_deref(), Some(user.email.as_str()));
+    assert!(!changed[0].metadata.to_string().contains("new-password"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admin_editing_a_user_records_changed_field_names_only(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let target = create!(User::factory() { name: "Old Name" }).await?;
+    let form = json!({ "name": "Fresh Name", "email": target.email });
+
+    for _ in 0..2 {
+        app.patch(format!("/users/{}", target.id))
+            .acting_as(&admin)
+            .json(form.clone())
+            .await
+            .assert_redirect_to("/users");
+    }
+
+    let updated = events_of(SecurityEventKind::UserUpdated).await?;
+    assert_eq!(updated.len(), 1, "an unchanged resubmission records nothing");
+    assert_eq!(updated[0].user_id, Some(admin.id));
+    assert_eq!(updated[0].target_user_id, Some(target.id));
+    assert_eq!(updated[0].metadata["changed"], json!(["name"]));
+    let metadata = updated[0].metadata.to_string();
+    assert!(!metadata.contains("Old Name") && !metadata.contains("Fresh Name"));
+    assert!(events_of(SecurityEventKind::UserEmailChanged).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn email_changes_record_old_and_new_addresses(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+    let user = User::factory().create().await?;
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .form([("name", user.name.as_str()), ("email", "self@example.com")])
+        .await
+        .assert_redirect();
+    app.patch(format!("/users/{}", user.id))
+        .acting_as(&admin)
+        .json(json!({ "name": user.name, "email": "admin-set@example.com" }))
+        .await
+        .assert_redirect_to("/users");
+
+    let changes = events_of(SecurityEventKind::UserEmailChanged).await?;
+    assert_eq!(changes.len(), 2);
+    assert_eq!(changes[0].user_id, Some(user.id));
+    assert_eq!(changes[0].target_user_id, Some(user.id));
+    assert_eq!(changes[0].metadata["old_email"], json!(user.email));
+    assert_eq!(changes[0].metadata["new_email"], json!("self@example.com"));
+    assert_eq!(changes[1].user_id, Some(admin.id));
+    assert_eq!(changes[1].target_user_id, Some(user.id));
+    assert_eq!(changes[1].metadata["old_email"], json!("self@example.com"));
+    assert_eq!(changes[1].metadata["new_email"], json!("admin-set@example.com"));
+
+    let updated = events_of(SecurityEventKind::UserUpdated).await?;
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].metadata["changed"], json!(["email"]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn self_deleting_an_account_is_recorded_with_the_original_id(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "secret-password" }).await?;
+
+    app.delete("/settings/profile")
+        .acting_as(&user)
+        .form([("password", "secret-password")])
+        .await
+        .assert_redirect_to("/");
+
+    let deleted = events_of(SecurityEventKind::UserAccountDeleted).await?;
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].user_id, None);
+    assert_eq!(deleted[0].metadata["original_user_id"], json!(user.id));
+    assert_eq!(deleted[0].subject.as_deref(), Some(user.email.as_str()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_role_and_creating_a_permission_are_recorded(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/permissions")
+        .acting_as(&admin)
+        .json(json!({ "name": "posts.publish" }))
+        .await
+        .assert_redirect();
+
+    let permission = Permission::first_where(Permission::name.eq("posts.publish"))
+        .await?
+        .expect("permission exists");
+    let role = create!(Role { name: "editor" }).await?;
+    role.permissions().attach(&permission).await?;
+
+    app.delete(format!("/roles/{}", role.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect();
+
+    let created = events_of(SecurityEventKind::PermissionCreated).await?;
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0].user_id, Some(admin.id));
+    assert_eq!(created[0].subject.as_deref(), Some("posts.publish"));
+    assert_eq!(created[0].metadata["permission_id"], json!(permission.id));
+
+    let deleted = events_of(SecurityEventKind::RoleDeleted).await?;
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].user_id, Some(admin.id));
+    assert_eq!(deleted[0].subject.as_deref(), Some("editor"));
+    assert_eq!(deleted[0].metadata["role_id"], json!(role.id));
+    assert_eq!(deleted[0].metadata["permissions"], json!(["posts.publish"]));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn throttled_requests_are_recorded(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    for _ in 0..6 {
+        app.post("/forgot-password")
+            .form([("email", "nobody@example.com")])
+            .await
+            .assert_redirect();
+    }
+    app.post("/forgot-password")
+        .form([("email", "nobody@example.com")])
+        .await
+        .assert_status(429);
+
+    let throttled = events_of(SecurityEventKind::RequestThrottled).await?;
+    assert_eq!(throttled.len(), 1);
+    assert_eq!(throttled[0].subject.as_deref(), Some("POST /forgot-password"));
+    assert_eq!(throttled[0].metadata["method"], json!("POST"));
+    assert_eq!(throttled[0].metadata["path"], json!("/forgot-password"));
+
+    app.get("/security")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("summary.denied_24h", 1);
 
     Ok(())
 }

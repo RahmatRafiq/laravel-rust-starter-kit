@@ -89,6 +89,7 @@ async fn load_summary() -> laravel::Result<SecuritySummary> {
             SecurityEventKind::AuthzDenied.as_str(),
             SecurityEventKind::AuthRateLimited.as_str(),
             SecurityEventKind::ExportDenied.as_str(),
+            SecurityEventKind::RequestThrottled.as_str(),
         ]))
         .count()
         .await?;
