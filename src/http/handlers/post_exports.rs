@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::config::security::Security;
 use crate::http::handlers::posts::{PostFilters, PostView};
 use crate::http::table::TableQuery;
-use crate::models::{Category, Post, PostPolicy, SecurityEvent, User};
+use crate::models::{Category, Post, PostPolicy, SecurityEvent, SecurityEventKind, User};
 use crate::support::csv;
 
 const COLUMNS: &[&str] = &["id", "title", "category", "author", "status", "created_at"];
@@ -25,7 +25,7 @@ pub async fn index(
         "direction": table.direction,
     });
 
-    SecurityEvent::record(SecurityEvent::EXPORT_REQUESTED)
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
         .user(&user)
         .subject("posts")
         .request(&request)
@@ -40,7 +40,7 @@ pub async fn index(
         .await?;
 
     if !user.can(PostPolicy::export, ()).await? {
-        SecurityEvent::record(SecurityEvent::EXPORT_DENIED)
+        SecurityEvent::record(SecurityEventKind::ExportDenied)
             .user(&user)
             .subject("posts")
             .request(&request)
@@ -85,7 +85,7 @@ pub async fn index(
     };
 
     if row_count > max_rows {
-        SecurityEvent::record(SecurityEvent::EXPORT_DENIED)
+        SecurityEvent::record(SecurityEventKind::ExportDenied)
             .user(&user)
             .subject("posts")
             .request(&request)
@@ -143,7 +143,7 @@ pub async fn index(
 
     let content = csv::write_csv(COLUMNS, &rows);
 
-    SecurityEvent::record(SecurityEvent::EXPORT_COMPLETED)
+    SecurityEvent::record(SecurityEventKind::ExportCompleted)
         .user(&user)
         .subject("posts")
         .request(&request)

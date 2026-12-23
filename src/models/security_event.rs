@@ -54,94 +54,167 @@ pub struct SecurityEventSeverity {
     pub updated_at: Timestamp,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Info,
+    Warning,
+    High,
+    Critical,
+}
+
+impl Severity {
+    pub const ALL: &'static [Severity] = &[Self::Info, Self::Warning, Self::High, Self::Critical];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Severity> {
+        Self::ALL.iter().copied().find(|severity| severity.as_str() == value)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecurityEventKind {
+    AuthLoginSucceeded,
+    AuthLoginFailed,
+    AuthRateLimited,
+    AuthzDenied,
+    RoleAssigned,
+    RolePermissionsChanged,
+    UserCreated,
+    UserDeleted,
+    ImpersonationStarted,
+    ImpersonationStopped,
+    ExportRequested,
+    ExportCompleted,
+    ExportDenied,
+    ImportCompleted,
+    SecuritySeverityChanged,
+}
+
+impl SecurityEventKind {
+    pub const ALL: &'static [SecurityEventKind] = &[
+        Self::AuthLoginSucceeded,
+        Self::AuthLoginFailed,
+        Self::AuthRateLimited,
+        Self::AuthzDenied,
+        Self::RoleAssigned,
+        Self::RolePermissionsChanged,
+        Self::UserCreated,
+        Self::UserDeleted,
+        Self::ImpersonationStarted,
+        Self::ImpersonationStopped,
+        Self::ExportRequested,
+        Self::ExportCompleted,
+        Self::ExportDenied,
+        Self::ImportCompleted,
+        Self::SecuritySeverityChanged,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AuthLoginSucceeded => "auth.login_success",
+            Self::AuthLoginFailed => "auth.login_failed",
+            Self::AuthRateLimited => "auth.rate_limited",
+            Self::AuthzDenied => "authz.denied",
+            Self::RoleAssigned => "role.assigned",
+            Self::RolePermissionsChanged => "role.permissions_changed",
+            Self::UserCreated => "user.created",
+            Self::UserDeleted => "user.deleted",
+            Self::ImpersonationStarted => "impersonation.started",
+            Self::ImpersonationStopped => "impersonation.stopped",
+            Self::ExportRequested => "export.requested",
+            Self::ExportCompleted => "export.completed",
+            Self::ExportDenied => "export.denied",
+            Self::ImportCompleted => "import.completed",
+            Self::SecuritySeverityChanged => "security.severity_changed",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<SecurityEventKind> {
+        Self::ALL.iter().copied().find(|kind| kind.as_str() == name)
+    }
+
+    pub fn default_severity(self) -> Severity {
+        match self {
+            Self::RolePermissionsChanged => Severity::Critical,
+            Self::AuthzDenied | Self::AuthRateLimited | Self::ExportDenied | Self::SecuritySeverityChanged => {
+                Severity::High
+            }
+            Self::AuthLoginFailed | Self::RoleAssigned | Self::UserDeleted | Self::ImpersonationStarted => {
+                Severity::Warning
+            }
+            Self::AuthLoginSucceeded
+            | Self::UserCreated
+            | Self::ImpersonationStopped
+            | Self::ExportRequested
+            | Self::ExportCompleted
+            | Self::ImportCompleted => Severity::Info,
+        }
+    }
+
+    pub fn spike_monitored(self) -> bool {
+        match self {
+            Self::AuthLoginFailed | Self::AuthRateLimited | Self::AuthzDenied => true,
+            Self::AuthLoginSucceeded
+            | Self::RoleAssigned
+            | Self::RolePermissionsChanged
+            | Self::UserCreated
+            | Self::UserDeleted
+            | Self::ImpersonationStarted
+            | Self::ImpersonationStopped
+            | Self::ExportRequested
+            | Self::ExportCompleted
+            | Self::ExportDenied
+            | Self::ImportCompleted
+            | Self::SecuritySeverityChanged => false,
+        }
+    }
+
+    pub fn capped(self) -> bool {
+        match self {
+            Self::AuthLoginSucceeded
+            | Self::AuthLoginFailed
+            | Self::AuthRateLimited
+            | Self::AuthzDenied
+            | Self::RoleAssigned
+            | Self::RolePermissionsChanged
+            | Self::UserCreated
+            | Self::UserDeleted
+            | Self::ImpersonationStarted
+            | Self::ImpersonationStopped
+            | Self::ExportRequested
+            | Self::ExportCompleted
+            | Self::ExportDenied
+            | Self::ImportCompleted
+            | Self::SecuritySeverityChanged => false,
+        }
+    }
+}
+
 impl SecurityEvent {
-    pub const AUTH_LOGIN_SUCCESS: &str = "auth.login_success";
-    pub const AUTH_LOGIN_FAILED: &str = "auth.login_failed";
-    pub const AUTH_RATE_LIMITED: &str = "auth.rate_limited";
-    pub const AUTHZ_DENIED: &str = "authz.denied";
-    pub const ROLE_ASSIGNED: &str = "role.assigned";
-    pub const ROLE_PERMISSIONS_CHANGED: &str = "role.permissions_changed";
-    pub const USER_CREATED: &str = "user.created";
-    pub const USER_DELETED: &str = "user.deleted";
-    pub const IMPERSONATION_STARTED: &str = "impersonation.started";
-    pub const IMPERSONATION_STOPPED: &str = "impersonation.stopped";
-    pub const EXPORT_REQUESTED: &str = "export.requested";
-    pub const EXPORT_COMPLETED: &str = "export.completed";
-    pub const EXPORT_DENIED: &str = "export.denied";
-    pub const IMPORT_COMPLETED: &str = "import.completed";
-    pub const SECURITY_SEVERITY_CHANGED: &str = "security.severity_changed";
+    pub async fn resolve_severity(kind: SecurityEventKind) -> laravel::Result<Severity> {
+        let override_row = SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(kind.as_str())).await?;
 
-    pub const SEVERITY_INFO: &str = "info";
-    pub const SEVERITY_WARNING: &str = "warning";
-    pub const SEVERITY_HIGH: &str = "high";
-    pub const SEVERITY_CRITICAL: &str = "critical";
-
-    pub const SEVERITIES: &[&str] = &[
-        Self::SEVERITY_INFO,
-        Self::SEVERITY_WARNING,
-        Self::SEVERITY_HIGH,
-        Self::SEVERITY_CRITICAL,
-    ];
-
-    pub const KNOWN_EVENTS: &[&str] = &[
-        Self::AUTH_LOGIN_SUCCESS,
-        Self::AUTH_LOGIN_FAILED,
-        Self::AUTH_RATE_LIMITED,
-        Self::AUTHZ_DENIED,
-        Self::ROLE_ASSIGNED,
-        Self::ROLE_PERMISSIONS_CHANGED,
-        Self::USER_CREATED,
-        Self::USER_DELETED,
-        Self::IMPERSONATION_STARTED,
-        Self::IMPERSONATION_STOPPED,
-        Self::EXPORT_REQUESTED,
-        Self::EXPORT_COMPLETED,
-        Self::EXPORT_DENIED,
-        Self::IMPORT_COMPLETED,
-        Self::SECURITY_SEVERITY_CHANGED,
-    ];
-
-    pub const SPIKE_MONITORED_EVENTS: &[&str] = &[Self::AUTH_LOGIN_FAILED, Self::AUTH_RATE_LIMITED, Self::AUTHZ_DENIED];
-
-    pub fn is_valid_severity(severity: &str) -> bool {
-        Self::SEVERITIES.contains(&severity)
-    }
-
-    pub fn is_known_event(event: &str) -> bool {
-        Self::KNOWN_EVENTS.contains(&event)
-    }
-
-    pub fn default_severity(event: &str) -> &'static str {
-        match event {
-            Self::ROLE_PERMISSIONS_CHANGED => Self::SEVERITY_CRITICAL,
-            Self::AUTHZ_DENIED | Self::AUTH_RATE_LIMITED | Self::EXPORT_DENIED | Self::SECURITY_SEVERITY_CHANGED => {
-                Self::SEVERITY_HIGH
-            }
-            Self::AUTH_LOGIN_FAILED | Self::ROLE_ASSIGNED | Self::USER_DELETED | Self::IMPERSONATION_STARTED => {
-                Self::SEVERITY_WARNING
-            }
-            _ => Self::SEVERITY_INFO,
-        }
-    }
-
-    pub async fn resolve_severity(event: &str) -> laravel::Result<String> {
-        if let Some(override_row) = SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(event)).await?
-            && Self::is_valid_severity(&override_row.severity)
-        {
-            return Ok(override_row.severity);
-        }
-
-        Ok(Self::default_severity(event).to_owned())
+        Ok(override_row
+            .and_then(|row| Severity::parse(&row.severity))
+            .unwrap_or_else(|| kind.default_severity()))
     }
 
     pub async fn effective_severities() -> laravel::Result<BTreeMap<String, String>> {
-        let mut map: BTreeMap<String, String> = Self::KNOWN_EVENTS
+        let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
             .iter()
-            .map(|&event| (event.to_owned(), Self::default_severity(event).to_owned()))
+            .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
             .collect();
 
         for row in SecurityEventSeverity::query().get().await? {
-            if Self::is_valid_severity(&row.severity) {
+            if Severity::parse(&row.severity).is_some() {
                 map.insert(row.event, row.severity);
             }
         }
@@ -149,9 +222,9 @@ impl SecurityEvent {
         Ok(map)
     }
 
-    pub fn record(event: impl Into<String>) -> SecurityEventRecorder {
+    pub fn record(kind: SecurityEventKind) -> SecurityEventRecorder {
         SecurityEventRecorder {
-            event: event.into(),
+            kind,
             severity: None,
             user_id: None,
             target_user_id: None,
@@ -173,7 +246,7 @@ impl SecurityEvent {
 }
 
 pub struct SecurityEventRecorder {
-    event: String,
+    kind: SecurityEventKind,
     severity: Option<String>,
     user_id: Option<u64>,
     target_user_id: Option<u64>,
@@ -239,7 +312,7 @@ impl SecurityEventRecorder {
         let user_agent = self.user_agent.map(|value| truncate_chars(&value, MAX_USER_AGENT_LEN));
 
         RecordSecurityEvent {
-            event: self.event,
+            event: self.kind.as_str().to_owned(),
             severity: self.severity,
             user_id: self.user_id,
             target_user_id: self.target_user_id,
@@ -307,8 +380,8 @@ pub struct SecurityEventFactory;
 impl SecurityEventFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<SecurityEvent> {
         create!(SecurityEvent {
-            event: SecurityEvent::AUTH_LOGIN_SUCCESS,
-            severity: SecurityEvent::SEVERITY_INFO,
+            event: SecurityEventKind::AuthLoginSucceeded.as_str(),
+            severity: Severity::Info.as_str(),
             user_id: None::<u64>,
             target_user_id: None::<u64>,
             subject: None::<String>,

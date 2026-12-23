@@ -3,7 +3,7 @@ use laravel::queue::{Queueable, job};
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use crate::models::{SecurityEvent, User, sanitize_metadata};
+use crate::models::{SecurityEvent, SecurityEventKind, Severity, User, sanitize_metadata};
 
 #[derive(Queueable)]
 pub struct RecordSecurityEvent {
@@ -25,18 +25,17 @@ impl RecordSecurityEvent {
         let user_id = resolve_existing_user_id(self.user_id, "original_user_id", &mut metadata).await?;
         let target_user_id =
             resolve_existing_user_id(self.target_user_id, "original_target_user_id", &mut metadata).await?;
-        let severity = match self
-            .severity
-            .as_deref()
-            .filter(|value| SecurityEvent::is_valid_severity(value))
-        {
-            Some(value) => value.to_owned(),
-            None => SecurityEvent::resolve_severity(&self.event).await?,
+        let severity = match self.severity.as_deref().and_then(Severity::parse) {
+            Some(severity) => severity,
+            None => match SecurityEventKind::parse(&self.event) {
+                Some(kind) => SecurityEvent::resolve_severity(kind).await?,
+                None => Severity::Info,
+            },
         };
 
         create!(SecurityEvent {
             event: self.event,
-            severity,
+            severity: severity.as_str(),
             user_id,
             target_user_id,
             subject: self.subject,

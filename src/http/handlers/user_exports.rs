@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::config::security::Security;
 use crate::http::table::TableQuery;
-use crate::models::{Role, SecurityEvent, User, UserPolicy};
+use crate::models::{Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
 use crate::support::csv;
 
 const COLUMNS: &[&str] = &["id", "name", "email_masked", "verified", "roles", "created_at"];
@@ -22,7 +22,7 @@ pub async fn index(
         "direction": table.direction,
     });
 
-    SecurityEvent::record(SecurityEvent::EXPORT_REQUESTED)
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
         .user(&user)
         .subject("users")
         .request(&request)
@@ -37,7 +37,7 @@ pub async fn index(
         .await?;
 
     if !user.can(UserPolicy::export, ()).await? {
-        SecurityEvent::record(SecurityEvent::EXPORT_DENIED)
+        SecurityEvent::record(SecurityEventKind::ExportDenied)
             .user(&user)
             .subject("users")
             .request(&request)
@@ -72,7 +72,7 @@ pub async fn index(
     };
 
     if row_count > max_rows {
-        SecurityEvent::record(SecurityEvent::EXPORT_DENIED)
+        SecurityEvent::record(SecurityEventKind::ExportDenied)
             .user(&user)
             .subject("users")
             .request(&request)
@@ -124,7 +124,7 @@ pub async fn index(
 
     let content = csv::write_csv(COLUMNS, &rows);
 
-    SecurityEvent::record(SecurityEvent::EXPORT_COMPLETED)
+    SecurityEvent::record(SecurityEventKind::ExportCompleted)
         .user(&user)
         .subject("users")
         .request(&request)

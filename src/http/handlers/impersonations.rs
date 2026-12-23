@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::handlers::{dashboard, users};
-use crate::models::{SecurityEvent, User, UserPolicy};
+use crate::models::{SecurityEvent, SecurityEventKind, User, UserPolicy};
 
 pub const SESSION_KEY: &str = "impersonator_id";
 
@@ -25,7 +25,7 @@ pub async fn store(
     request.session()?.put(SESSION_KEY, admin.id);
     inertia.clear_history();
 
-    SecurityEvent::record(SecurityEvent::IMPERSONATION_STARTED)
+    SecurityEvent::record(SecurityEventKind::ImpersonationStarted)
         .user(&admin)
         .target_user(&target)
         .subject(&target.email)
@@ -59,7 +59,7 @@ pub async fn destroy(
     };
 
     if !still_admin {
-        SecurityEvent::record(SecurityEvent::IMPERSONATION_STOPPED)
+        SecurityEvent::record(SecurityEventKind::ImpersonationStopped)
             .user_id(admin.as_ref().map(|user| user.id))
             .target_user(&impersonated)
             .subject(&impersonated.email)
@@ -82,7 +82,7 @@ pub async fn destroy(
     auth.login(&admin).await?;
     inertia.clear_history();
 
-    SecurityEvent::record(SecurityEvent::IMPERSONATION_STOPPED)
+    SecurityEvent::record(SecurityEventKind::ImpersonationStopped)
         .user(&admin)
         .target_user(&impersonated)
         .subject(&impersonated.email)

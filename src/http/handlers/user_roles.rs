@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
-use crate::models::{Role, SecurityEvent, User, UserPolicy};
+use crate::models::{Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
 
 #[laravel::input]
 #[validate(authorize(UserPolicy::manage_roles))]
@@ -36,7 +36,7 @@ pub async fn update(
 
     target.roles().sync(&form.role_ids).await?;
 
-    SecurityEvent::record(SecurityEvent::ROLE_ASSIGNED)
+    SecurityEvent::record(SecurityEventKind::RoleAssigned)
         .user(&user)
         .target_user(&target)
         .subject(&target.email)

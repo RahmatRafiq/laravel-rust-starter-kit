@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::http::table::TableQuery;
-use crate::models::{Role, SecurityEvent, User, UserPolicy};
+use crate::models::{Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
 
 #[derive(Serialize)]
 struct RoleOption {
@@ -162,7 +162,7 @@ pub async fn store(
     passwords.send_reset_link(&form.email).await?;
     verification.send_link(&user).await?;
 
-    SecurityEvent::record(SecurityEvent::USER_CREATED)
+    SecurityEvent::record(SecurityEventKind::UserCreated)
         .user(&actor)
         .target_user(&user)
         .subject(&user.email)
@@ -231,7 +231,7 @@ pub async fn destroy(
 
     target.delete().await?;
 
-    SecurityEvent::record(SecurityEvent::USER_DELETED)
+    SecurityEvent::record(SecurityEventKind::UserDeleted)
         .user(&user)
         .target_user_id(None)
         .subject(&deleted_email)

@@ -6,7 +6,7 @@ use laravel::{cache, mail};
 
 use crate::config::security::Security;
 use crate::mail::SecuritySpikeAlert;
-use crate::models::{Post, Role, SecurityEvent, User};
+use crate::models::{Post, Role, SecurityEvent, SecurityEventKind, User};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -41,9 +41,14 @@ pub async fn detect_security_spikes() -> laravel::Result<u64> {
 
     let mut alerts_sent = 0;
 
-    for event in SecurityEvent::SPIKE_MONITORED_EVENTS {
+    for kind in SecurityEventKind::ALL
+        .iter()
+        .copied()
+        .filter(|kind| kind.spike_monitored())
+    {
+        let event = kind.as_str();
         let count = SecurityEvent::query()
-            .filter(SecurityEvent::event.eq(*event))
+            .filter(SecurityEvent::event.eq(event))
             .filter(SecurityEvent::created_at.ge(window_start))
             .count()
             .await?;
@@ -59,7 +64,7 @@ pub async fn detect_security_spikes() -> laravel::Result<u64> {
 
         mail::to(&admins)
             .queue(SecuritySpikeAlert {
-                event: (*event).to_owned(),
+                event: event.to_owned(),
                 count,
                 threshold,
                 window_minutes,

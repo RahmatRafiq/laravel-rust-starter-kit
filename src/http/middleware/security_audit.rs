@@ -5,7 +5,7 @@ use laravel::http::{Next, StatusCode, middleware};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{SecurityEvent, User};
+use crate::models::{SecurityEvent, SecurityEventKind, User};
 
 #[middleware]
 pub async fn record_authorization_denials(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
@@ -26,7 +26,7 @@ pub async fn record_authorization_denials(auth: Auth<User>, request: Request, ne
             let subject = format!("{method} {}", route_uri.as_deref().unwrap_or(&path));
             let reason = response.error().map(errors::public_message);
 
-            if let Err(error) = SecurityEvent::record(SecurityEvent::AUTHZ_DENIED)
+            if let Err(error) = SecurityEvent::record(SecurityEventKind::AuthzDenied)
                 .user_id(user_id)
                 .subject(subject)
                 .ip(ip)

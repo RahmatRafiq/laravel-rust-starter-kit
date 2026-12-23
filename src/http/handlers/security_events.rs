@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::http::table::TableQuery;
-use crate::models::{SecurityEvent, SecurityEventPolicy, SecurityEventSeverity, User};
+use crate::models::{SecurityEvent, SecurityEventKind, SecurityEventPolicy, SecurityEventSeverity, Severity, User};
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -76,19 +76,19 @@ async fn load_summary() -> laravel::Result<SecuritySummary> {
     let total_24h = recent.clone().count().await?;
     let critical_high_24h = recent
         .clone()
-        .filter(SecurityEvent::severity.is_in([SecurityEvent::SEVERITY_CRITICAL, SecurityEvent::SEVERITY_HIGH]))
+        .filter(SecurityEvent::severity.is_in([Severity::Critical.as_str(), Severity::High.as_str()]))
         .count()
         .await?;
     let warning_24h = recent
         .clone()
-        .filter(SecurityEvent::severity.eq(SecurityEvent::SEVERITY_WARNING))
+        .filter(SecurityEvent::severity.eq(Severity::Warning.as_str()))
         .count()
         .await?;
     let denied_24h = recent
         .filter(SecurityEvent::event.is_in([
-            SecurityEvent::AUTHZ_DENIED,
-            SecurityEvent::AUTH_RATE_LIMITED,
-            SecurityEvent::EXPORT_DENIED,
+            SecurityEventKind::AuthzDenied.as_str(),
+            SecurityEventKind::AuthRateLimited.as_str(),
+            SecurityEventKind::ExportDenied.as_str(),
         ]))
         .count()
         .await?;
@@ -106,14 +106,15 @@ async fn load_severity_rules() -> laravel::Result<Vec<SeverityRule>> {
         .get()
         .await?
         .into_iter()
-        .filter(|row| SecurityEvent::is_valid_severity(&row.severity))
+        .filter(|row| Severity::parse(&row.severity).is_some())
         .map(|row| (row.event, row.severity))
         .collect();
 
-    Ok(SecurityEvent::KNOWN_EVENTS
+    Ok(SecurityEventKind::ALL
         .iter()
-        .map(|&event| {
-            let default_severity = SecurityEvent::default_severity(event);
+        .map(|kind| {
+            let event = kind.as_str();
+            let default_severity = kind.default_severity().as_str();
             let override_severity = overrides.get(event);
             let customized = override_severity.is_some_and(|value| value != default_severity);
             let severity = override_severity
@@ -217,8 +218,8 @@ pub async fn index(
             events,
             filters,
             table,
-            event_types => SecurityEvent::KNOWN_EVENTS,
-            severities => SecurityEvent::SEVERITIES,
+            event_types => SecurityEventKind::ALL.iter().map(|kind| kind.as_str()).collect::<Vec<_>>(),
+            severities => Severity::ALL.iter().map(|severity| severity.as_str()).collect::<Vec<_>>(),
             severity_rules,
             summary,
             users,

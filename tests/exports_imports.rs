@@ -1,4 +1,4 @@
-use app::models::{Category, Permission, Post, Role, SecurityEvent, User};
+use app::models::{Category, Permission, Post, Role, SecurityEvent, SecurityEventKind, User};
 use laravel::http::client::Attachment;
 use laravel::mail;
 use laravel::model::create;
@@ -21,13 +21,13 @@ async fn users_without_export_permission_receive_forbidden_and_denied_audit_even
     app.get("/posts/export").acting_as(&member).await.assert_forbidden();
 
     let requested = SecurityEvent::query()
-        .filter(SecurityEvent::event.eq(SecurityEvent::EXPORT_REQUESTED))
+        .filter(SecurityEvent::event.eq(SecurityEventKind::ExportRequested.as_str()))
         .get()
         .await?;
     assert_eq!(requested.len(), 2);
 
     let denied = SecurityEvent::query()
-        .filter(SecurityEvent::event.eq(SecurityEvent::EXPORT_DENIED))
+        .filter(SecurityEvent::event.eq(SecurityEventKind::ExportDenied.as_str()))
         .order_by(SecurityEvent::id.asc())
         .get()
         .await?;
@@ -78,13 +78,13 @@ async fn authorized_users_can_export_users_csv_with_masked_emails_and_audit_trai
     assert!(body.contains("'=SUM(A1)"));
     assert!(body.contains("f***@example.com"));
 
-    let requested = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::EXPORT_REQUESTED))
+    let requested = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ExportRequested.as_str()))
         .await?
         .expect("export.requested recorded");
     assert_eq!(requested.metadata["export_id"], json!(export_id));
     assert_eq!(requested.metadata["table"], json!("users"));
 
-    let completed = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::EXPORT_COMPLETED))
+    let completed = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ExportCompleted.as_str()))
         .await?
         .expect("export.completed recorded");
     assert_eq!(completed.user_id, Some(exporter.id));
@@ -130,7 +130,7 @@ async fn posts_export_respects_visibility_filters_and_records_audit_events(app: 
     assert!(csv.contains("Public Post"));
     assert!(!csv.contains("Secret Draft"));
 
-    let completed = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::EXPORT_COMPLETED))
+    let completed = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ExportCompleted.as_str()))
         .await?
         .expect("export.completed recorded");
     assert_eq!(completed.metadata["table"], json!("posts"));
@@ -147,7 +147,7 @@ async fn export_exceeding_max_rows_is_denied_and_recorded(app: Application) -> l
 
     app.get("/users/export").acting_as(&admin).await.assert_unprocessable();
 
-    let denied = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::EXPORT_DENIED))
+    let denied = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ExportDenied.as_str()))
         .await?
         .expect("export.denied recorded");
     assert_eq!(denied.metadata["reason"], json!("row_limit_exceeded"));
@@ -206,7 +206,7 @@ Charlie,charlie@example.com,false
         .flash("import_report.errors.2.row", 5)
         .flash("import_report.errors.3.row", 6);
 
-    let event = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::IMPORT_COMPLETED))
+    let event = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ImportCompleted.as_str()))
         .await?
         .expect("import.completed recorded");
     assert_eq!(event.user_id, Some(admin.id));
@@ -255,7 +255,7 @@ Third Post,Valid body,ImportedCat,maybe
         .flash("import_report.imported_count", 1)
         .flash("import_report.failed_count", 3);
 
-    let event = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::IMPORT_COMPLETED))
+    let event = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ImportCompleted.as_str()))
         .await?
         .expect("import.completed recorded");
     assert_eq!(event.metadata["table"], json!("posts"));

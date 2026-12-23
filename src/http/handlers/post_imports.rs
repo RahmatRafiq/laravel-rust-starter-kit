@@ -9,7 +9,7 @@ use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
 use crate::config::security::Security;
-use crate::models::{Category, Post, PostPolicy, SecurityEvent, User};
+use crate::models::{Category, Post, PostPolicy, SecurityEvent, SecurityEventKind, User};
 use crate::support::csv::{self, ImportReport, ImportRowError};
 
 #[laravel::input]
@@ -134,7 +134,7 @@ pub async fn store(
         errors,
     };
 
-    SecurityEvent::record(SecurityEvent::IMPORT_COMPLETED)
+    SecurityEvent::record(SecurityEventKind::ImportCompleted)
         .user(&actor)
         .subject("posts")
         .request(form.request())

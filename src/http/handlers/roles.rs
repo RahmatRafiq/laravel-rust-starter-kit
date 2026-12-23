@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::http::table::TableQuery;
-use crate::models::{Permission, Role, RolePolicy, SecurityEvent, User};
+use crate::models::{Permission, Role, RolePolicy, SecurityEvent, SecurityEventKind, User};
 
 #[derive(Serialize)]
 struct RoleItem {
@@ -149,7 +149,7 @@ pub async fn store(
 
         let next_names = permission_names(&form.permission_ids).await?;
 
-        SecurityEvent::record(SecurityEvent::ROLE_PERMISSIONS_CHANGED)
+        SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
             .user(&user)
             .subject(&role.name)
             .request(form.request())
@@ -218,7 +218,7 @@ pub async fn update(
     if prev_ids != next_ids {
         let next_names = permission_names(&next_ids).await?;
 
-        SecurityEvent::record(SecurityEvent::ROLE_PERMISSIONS_CHANGED)
+        SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
             .user(&user)
             .subject(&role.name)
             .request(form.request())

@@ -7,7 +7,7 @@ use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::http::handlers::{dashboard, impersonations};
-use crate::models::{SecurityEvent, User};
+use crate::models::{SecurityEvent, SecurityEventKind, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -31,7 +31,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     let key = format!("login:{}|{}", login.email, login.request().ip_network());
 
     if let Err(error) = rate_limit::check(&key, limit).await? {
-        SecurityEvent::record(SecurityEvent::AUTH_RATE_LIMITED)
+        SecurityEvent::record(SecurityEventKind::AuthRateLimited)
             .subject(&login.email)
             .request(login.request())
             .metadata(json!({ "email": &login.email }))
@@ -49,7 +49,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         Ok(user) => user,
         Err(error) => {
             rate_limit::hit(&key, limit).await?;
-            SecurityEvent::record(SecurityEvent::AUTH_LOGIN_FAILED)
+            SecurityEvent::record(SecurityEventKind::AuthLoginFailed)
                 .subject(&login.email)
                 .request(login.request())
                 .metadata(json!({ "email": &login.email }))
@@ -62,7 +62,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     rate_limit::clear(&key).await?;
 
-    SecurityEvent::record(SecurityEvent::AUTH_LOGIN_SUCCESS)
+    SecurityEvent::record(SecurityEventKind::AuthLoginSucceeded)
         .user(&user)
         .subject(&user.email)
         .request(login.request())
@@ -78,7 +78,7 @@ pub async fn destroy(auth: Auth<User>, inertia: Inertia, request: Request) -> la
         let impersonated: Option<User> = request.user().await?;
         let actor_exists = User::find(impersonator_id).await?.is_some();
 
-        SecurityEvent::record(SecurityEvent::IMPERSONATION_STOPPED)
+        SecurityEvent::record(SecurityEventKind::ImpersonationStopped)
             .user_id(actor_exists.then_some(impersonator_id))
             .target_user_id(impersonated.as_ref().map(|user| user.id))
             .subject(
