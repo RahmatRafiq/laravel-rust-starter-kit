@@ -194,3 +194,15 @@ async fn upload_markers_ignore_lookalike_text(_app: Application) -> laravel::Res
 
     Ok(())
 }
+
+#[laravel::test]
+async fn upload_function_markers_require_call_syntax(_app: Application) -> laravel::Result<()> {
+    assert_eq!(inspect_upload(b"Login system (admin)"), None);
+    assert_eq!(inspect_upload(b"filesystem(x)"), None);
+
+    assert_eq!(inspect_upload(b"system('id')"), Some("system_call"));
+    assert_eq!(inspect_upload(b"eval($_POST['x'])"), Some("eval_call"));
+    assert_eq!(inspect_upload(br#"base64_decode("aGk=")"#), Some("base64_decode_call"));
+
+    Ok(())
+}
