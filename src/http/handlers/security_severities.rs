@@ -100,7 +100,9 @@ pub async fn update(
     })
     .await?;
 
-    SecurityEvent::forget_severities().await?;
+    if let Err(error) = SecurityEvent::forget_severities().await {
+        laravel::report(error);
+    }
 
     if !changes.is_empty() {
         SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
@@ -139,7 +141,9 @@ pub async fn destroy(Authenticated(user): Authenticated<User>) -> laravel::Resul
 
     if !changes.is_empty() {
         SecurityEventSeverity::query().delete().await?;
-        SecurityEvent::forget_severities().await?;
+        if let Err(error) = SecurityEvent::forget_severities().await {
+            laravel::report(error);
+        }
 
         SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
             .user(&user)

@@ -212,21 +212,29 @@ impl SecurityEvent {
     }
 
     pub async fn effective_severities() -> laravel::Result<BTreeMap<String, String>> {
-        cache::remember(SEVERITIES_CACHE_KEY, 1.hours(), async || {
-            let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
-                .iter()
-                .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
-                .collect();
-
-            for row in SecurityEventSeverity::query().get().await? {
-                if Severity::parse(&row.severity).is_some() {
-                    map.insert(row.event, row.severity);
-                }
+        match cache::remember(SEVERITIES_CACHE_KEY, 1.hours(), Self::load_severities).await {
+            Ok(map) => Ok(map),
+            // A broken cache must not cost an audit row its severity, or the row itself.
+            Err(error) => {
+                laravel::report(error);
+                Self::load_severities().await
             }
+        }
+    }
 
-            Ok(map)
-        })
-        .await
+    async fn load_severities() -> laravel::Result<BTreeMap<String, String>> {
+        let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
+            .iter()
+            .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
+            .collect();
+
+        for row in SecurityEventSeverity::query().get().await? {
+            if Severity::parse(&row.severity).is_some() {
+                map.insert(row.event, row.severity);
+            }
+        }
+
+        Ok(map)
     }
 
     pub async fn forget_severities() -> laravel::Result<()> {

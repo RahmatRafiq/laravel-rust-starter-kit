@@ -842,3 +842,80 @@ async fn changed_severity_rules_apply_to_the_next_event(app: Application) -> lar
 
     Ok(())
 }
+
+#[laravel::test]
+async fn resetting_severity_rules_applies_to_the_next_event(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEventKind::ExportRequested.as_str(), "severity": Severity::High.as_str() },
+            ]
+        }))
+        .await
+        .assert_redirect_to("/security");
+
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
+        .subject("before-reset")
+        .dispatch()
+        .await;
+
+    app.delete("/security/severities")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/security");
+
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
+        .subject("after-reset")
+        .dispatch()
+        .await;
+
+    let rows = SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(SecurityEventKind::ExportRequested.as_str()))
+        .order_by(SecurityEvent::id.asc())
+        .get()
+        .await?;
+    assert_eq!(rows[0].severity, Severity::High.as_str());
+    assert_eq!(rows[1].severity, Severity::Info.as_str());
+
+    Ok(())
+}
+
+fn app_with_broken_cache() -> Application {
+    app::testing::configure()
+        .with_envs([("CACHE_STORE", "database"), ("DB_CACHE_TABLE", "missing_cache")])
+        .create()
+}
+
+#[laravel::test(app = app_with_broken_cache)]
+async fn a_failing_cache_never_loses_severity_change_audits(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEventKind::SecuritySeverityChanged.as_str(), "severity": Severity::Critical.as_str() },
+            ]
+        }))
+        .await
+        .assert_redirect_to("/security");
+
+    app.delete("/security/severities")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/security");
+
+    let audits = SecurityEvent::query()
+        .filter(SecurityEvent::event.eq(SecurityEventKind::SecuritySeverityChanged.as_str()))
+        .order_by(SecurityEvent::id.asc())
+        .get()
+        .await?;
+    assert_eq!(audits.len(), 2);
+    assert_eq!(audits[0].severity, Severity::Critical.as_str());
+    assert_eq!(audits[1].severity, Severity::High.as_str());
+
+    Ok(())
+}
