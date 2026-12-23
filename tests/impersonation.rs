@@ -1,4 +1,4 @@
-use app::models::{Permission, Role, SecurityEvent, User, UserPolicy};
+use app::models::{Permission, Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -43,9 +43,10 @@ async fn admins_can_impersonate_regular_users_and_stop_impersonating(app: Applic
         .equals("auth.impersonating.id", admin.id)
         .equals("auth.impersonating.email", admin.email.as_str());
 
-    let started_event = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::IMPERSONATION_STARTED))
-        .await?
-        .expect("impersonation.started recorded");
+    let started_event =
+        SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ImpersonationStarted.as_str()))
+            .await?
+            .expect("impersonation.started recorded");
     assert_eq!(started_event.user_id, Some(admin.id));
     assert_eq!(started_event.target_user_id, Some(member.id));
     assert_eq!(started_event.subject.as_deref(), Some(member.email.as_str()));
@@ -61,9 +62,10 @@ async fn admins_can_impersonate_regular_users_and_stop_impersonating(app: Applic
         .equals("auth.user.id", admin.id)
         .equals("auth.impersonating", json!(null));
 
-    let stopped_event = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::IMPERSONATION_STOPPED))
-        .await?
-        .expect("impersonation.stopped recorded");
+    let stopped_event =
+        SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ImpersonationStopped.as_str()))
+            .await?
+            .expect("impersonation.stopped recorded");
     assert_eq!(stopped_event.user_id, Some(admin.id));
     assert_eq!(stopped_event.target_user_id, Some(member.id));
     assert_eq!(stopped_event.subject.as_deref(), Some(member.email.as_str()));
@@ -120,7 +122,7 @@ async fn admins_cannot_impersonate_themselves_or_other_admins(app: Application) 
         .assert_forbidden();
 
     let denials = SecurityEvent::query()
-        .filter(SecurityEvent::event.eq(SecurityEvent::AUTHZ_DENIED))
+        .filter(SecurityEvent::event.eq(SecurityEventKind::AuthzDenied.as_str()))
         .get()
         .await?;
     assert_eq!(denials.len(), 2);
@@ -170,7 +172,7 @@ async fn non_admins_cannot_impersonate_users(app: Application) -> laravel::Resul
         .assert_forbidden();
 
     let denials = SecurityEvent::query()
-        .filter(SecurityEvent::event.eq(SecurityEvent::AUTHZ_DENIED))
+        .filter(SecurityEvent::event.eq(SecurityEventKind::AuthzDenied.as_str()))
         .get()
         .await?;
     assert_eq!(denials.len(), 2);
@@ -210,7 +212,7 @@ async fn logging_out_while_impersonating_records_impersonation_stopped(app: Appl
         .assert_redirect_to("/")
         .assert_guest();
 
-    let stopped = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEvent::IMPERSONATION_STOPPED))
+    let stopped = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::ImpersonationStopped.as_str()))
         .await?
         .expect("impersonation.stopped recorded on logout");
     assert_eq!(stopped.user_id, Some(admin.id));

@@ -1,0 +1,18 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your email address was changed</h1>
+    <p>
+        Hello {{ name }}, the email address for your account was just changed.
+    </p>
+
+    {% call mail.panel() %}
+        <strong>New address:</strong> {{ new_email }}
+    {% endcall %}
+
+    <p>
+        If you expected this change, there is nothing else to do. If this wasn't you, contact an
+        administrator right away.
+    </p>
+{% endblock %}

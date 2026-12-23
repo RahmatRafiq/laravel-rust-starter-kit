@@ -1,10 +1,10 @@
 use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
-use serde_json::json;
+use laravel::validation::invalid;
 
-use crate::models::{Role, SecurityEvent, User, UserPolicy};
+use crate::events::accounts::RolesAssigned;
+use crate::models::{Role, User, UserPolicy};
 
 #[laravel::input]
 #[validate(authorize(UserPolicy::manage_roles))]
@@ -17,7 +17,7 @@ pub struct UpdateUserRoles {
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     target: User,
-    form: ValidRequest<UpdateUserRoles>,
+    Valid(form): Valid<UpdateUserRoles>,
 ) -> laravel::Result<Redirect> {
     let requested = Role::query()
         .filter(Role::id.is_in(form.role_ids.iter().copied()))
@@ -36,17 +36,14 @@ pub async fn update(
 
     target.roles().sync(&form.role_ids).await?;
 
-    SecurityEvent::record(SecurityEvent::ROLE_ASSIGNED)
-        .user(&user)
-        .target_user(&target)
-        .subject(&target.email)
-        .request(form.request())
-        .metadata(json!({
-            "previous_roles": previous_roles,
-            "roles": next_roles,
-        }))
-        .dispatch()
-        .await?;
+    laravel::event::dispatch(RolesAssigned {
+        actor_id: user.id,
+        user_id: target.id,
+        email: target.email,
+        previous: previous_roles,
+        roles: next_roles,
+    })
+    .await?;
 
     inertia::flash("toast", "User roles updated.")?;
 

@@ -10,5 +10,7 @@ pub use permission::{Permission, PermissionFactory};
 pub use post::{Post, PostFactory, PostPolicy};
 pub use role::{Role, RoleFactory, RolePolicy};
 pub(crate) use security_event::sanitize_metadata;
-pub use security_event::{SecurityEvent, SecurityEventFactory, SecurityEventPolicy, SecurityEventSeverity};
+pub use security_event::{
+    SecurityEvent, SecurityEventFactory, SecurityEventKind, SecurityEventPolicy, SecurityEventSeverity, Severity,
+};
 pub use user::{User, UserFactory, UserPolicy};

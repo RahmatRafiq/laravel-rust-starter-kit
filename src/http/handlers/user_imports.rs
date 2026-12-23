@@ -6,11 +6,11 @@ use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str;
-use laravel::validation::{ValidRequest, invalid};
-use serde_json::json;
+use laravel::validation::invalid;
 
 use crate::config::security::Security;
-use crate::models::{SecurityEvent, User, UserPolicy};
+use crate::events::data_transfer::ImportCompleted;
+use crate::models::{User, UserPolicy};
 use crate::support::csv::{self, ImportReport, ImportRowError};
 
 #[laravel::input]
@@ -24,7 +24,7 @@ pub async fn store(
     Authenticated(actor): Authenticated<User>,
     passwords: Passwords<User>,
     verification: EmailVerification<User>,
-    form: ValidRequest<ImportUsers>,
+    Valid(form): Valid<ImportUsers>,
 ) -> laravel::Result<Redirect> {
     let bytes = form.file.bytes().await?;
     let Ok(contents) = String::from_utf8(bytes) else {
@@ -132,18 +132,14 @@ pub async fn store(
         errors,
     };
 
-    SecurityEvent::record(SecurityEvent::IMPORT_COMPLETED)
-        .user(&actor)
-        .subject("users")
-        .request(form.request())
-        .metadata(json!({
-            "table": "users",
-            "total_rows": report.total_rows,
-            "imported_count": report.imported_count,
-            "failed_count": report.failed_count,
-        }))
-        .dispatch()
-        .await?;
+    laravel::event::dispatch(ImportCompleted {
+        actor_id: actor.id,
+        table: "users".to_owned(),
+        total_rows: report.total_rows,
+        imported_count: report.imported_count,
+        failed_count: report.failed_count,
+    })
+    .await?;
 
     let message = format!(
         "Imported {imported_count} of {total_rows} users ({} failed).",

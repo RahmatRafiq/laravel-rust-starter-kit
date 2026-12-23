@@ -1,10 +1,10 @@
 use laravel::auth::{Auth, Authenticated};
 use laravel::inertia::{self, Inertia};
 use laravel::prelude::*;
-use serde_json::json;
 
+use crate::events::accounts::{ImpersonationStarted, ImpersonationStopped};
 use crate::http::handlers::{dashboard, users};
-use crate::models::{SecurityEvent, User, UserPolicy};
+use crate::models::{User, UserPolicy};
 
 pub const SESSION_KEY: &str = "impersonator_id";
 
@@ -25,17 +25,13 @@ pub async fn store(
     request.session()?.put(SESSION_KEY, admin.id);
     inertia.clear_history();
 
-    SecurityEvent::record(SecurityEvent::IMPERSONATION_STARTED)
-        .user(&admin)
-        .target_user(&target)
-        .subject(&target.email)
-        .request(&request)
-        .metadata(json!({
-            "impersonator_email": &admin.email,
-            "target_email": &target.email,
-        }))
-        .dispatch()
-        .await?;
+    laravel::event::dispatch(ImpersonationStarted {
+        impersonator_id: admin.id,
+        impersonator_email: admin.email,
+        target_id: target.id,
+        target_email: target.email.clone(),
+    })
+    .await?;
 
     inertia::flash("toast", format!("Now impersonating {}.", target.name))?;
 
@@ -59,17 +55,14 @@ pub async fn destroy(
     };
 
     if !still_admin {
-        SecurityEvent::record(SecurityEvent::IMPERSONATION_STOPPED)
-            .user_id(admin.as_ref().map(|user| user.id))
-            .target_user(&impersonated)
-            .subject(&impersonated.email)
-            .request(&request)
-            .metadata(json!({
-                "reason": "impersonator_invalid",
-                "target_email": &impersonated.email,
-            }))
-            .dispatch()
-            .await?;
+        laravel::event::dispatch(ImpersonationStopped {
+            impersonator_id: admin.as_ref().map(|user| user.id),
+            impersonator_email: admin.map(|user| user.email),
+            target_id: Some(impersonated.id),
+            target_email: Some(impersonated.email),
+            reason: Some("impersonator_invalid".to_owned()),
+        })
+        .await?;
 
         auth.logout().await?;
         inertia.clear_history();
@@ -82,17 +75,14 @@ pub async fn destroy(
     auth.login(&admin).await?;
     inertia.clear_history();
 
-    SecurityEvent::record(SecurityEvent::IMPERSONATION_STOPPED)
-        .user(&admin)
-        .target_user(&impersonated)
-        .subject(&impersonated.email)
-        .request(&request)
-        .metadata(json!({
-            "impersonator_email": &admin.email,
-            "target_email": &impersonated.email,
-        }))
-        .dispatch()
-        .await?;
+    laravel::event::dispatch(ImpersonationStopped {
+        impersonator_id: Some(admin.id),
+        impersonator_email: Some(admin.email),
+        target_id: Some(impersonated.id),
+        target_email: Some(impersonated.email),
+        reason: None,
+    })
+    .await?;
 
     inertia::flash("toast", format!("Stopped impersonating {}.", impersonated.name))?;
 

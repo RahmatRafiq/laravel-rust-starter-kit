@@ -1,7 +1,9 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, record_authorization_denials};
+use crate::http::middleware::{
+    HandleInertiaRequests, capture_security_context, example_middleware, record_denied_requests,
+};
 use crate::models::User;
 use crate::routes;
 
@@ -24,7 +26,8 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(record_authorization_denials)
+                    .append(capture_security_context)
+                    .append(record_denied_requests)
                     .append(example_middleware);
             });
         })

@@ -5,10 +5,11 @@ use laravel::db;
 use laravel::inertia;
 use laravel::model::row;
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::invalid;
 use serde_json::{Value, json};
 
-use crate::models::{SecurityEvent, SecurityEventPolicy, SecurityEventSeverity, User};
+use crate::events::access::SeverityRulesChanged;
+use crate::models::{SecurityEvent, SecurityEventKind, SecurityEventPolicy, SecurityEventSeverity, Severity, User};
 
 #[laravel::input]
 #[validate(authorize(SecurityEventPolicy::manage))]
@@ -25,14 +26,21 @@ pub struct SeverityRuleInput {
     severity: String,
 }
 
+/// Stored override rows may name events that no longer exist, which count as info...
+fn default_severity_for(event: &str) -> &'static str {
+    SecurityEventKind::parse(event)
+        .map_or(Severity::Info, SecurityEventKind::default_severity)
+        .as_str()
+}
+
 pub async fn update(
     Authenticated(user): Authenticated<User>,
-    form: ValidRequest<UpdateSecuritySeverities>,
+    Valid(form): Valid<UpdateSecuritySeverities>,
 ) -> laravel::Result<Redirect> {
     let mut seen_events = HashSet::new();
 
     for (index, rule) in form.rules.iter().enumerate() {
-        if !SecurityEvent::is_known_event(&rule.event) {
+        if SecurityEventKind::parse(&rule.event).is_none() {
             invalid!(format!("rules.{index}.event") => "Unknown security event.");
         }
 
@@ -40,18 +48,19 @@ pub async fn update(
             invalid!(format!("rules.{index}.event") => "Duplicate security event in submission.");
         }
 
-        if !SecurityEvent::is_valid_severity(&rule.severity) {
+        if Severity::parse(&rule.severity).is_none() {
             invalid!(format!("rules.{index}.severity") => "Severity must be info, warning, high, or critical.");
         }
     }
 
-    let current = SecurityEvent::effective_severities().await?;
+    // The cache may lag behind the table, which would log a wrong `from` or miss a change.
+    let current = SecurityEvent::load_severities().await?;
     let mut changes: Vec<Value> = Vec::new();
     let mut to_reset: Vec<String> = Vec::new();
     let mut to_upsert = Vec::new();
 
     for rule in &form.rules {
-        let default = SecurityEvent::default_severity(&rule.event);
+        let default = default_severity_for(&rule.event);
         let previous = current.get(&rule.event).map(String::as_str).unwrap_or(default);
 
         if previous != rule.severity {
@@ -93,14 +102,17 @@ pub async fn update(
     })
     .await?;
 
+    if let Err(error) = SecurityEvent::forget_severities().await {
+        laravel::report(error);
+    }
+
     if !changes.is_empty() {
-        SecurityEvent::record(SecurityEvent::SECURITY_SEVERITY_CHANGED)
-            .user(&user)
-            .subject("security_event_severities")
-            .request(form.request())
-            .metadata(json!({ "changes": changes }))
-            .dispatch()
-            .await?;
+        laravel::event::dispatch(SeverityRulesChanged {
+            actor_id: user.id,
+            changes: Value::Array(changes),
+            reset_to_defaults: false,
+        })
+        .await?;
 
         inertia::flash("toast", "Security severity rules updated.")?;
     } else {
@@ -110,7 +122,7 @@ pub async fn update(
     Ok(Redirect::to("/security"))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     user.authorize(SecurityEventPolicy::manage, ()).await?;
 
     let existing = SecurityEventSeverity::query()
@@ -124,24 +136,23 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, request: Request)
             json!({
                 "event": item.event,
                 "from": item.severity,
-                "to": SecurityEvent::default_severity(&item.event),
+                "to": default_severity_for(&item.event),
             })
         })
         .collect();
 
     if !changes.is_empty() {
         SecurityEventSeverity::query().delete().await?;
+        if let Err(error) = SecurityEvent::forget_severities().await {
+            laravel::report(error);
+        }
 
-        SecurityEvent::record(SecurityEvent::SECURITY_SEVERITY_CHANGED)
-            .user(&user)
-            .subject("security_event_severities")
-            .request(&request)
-            .metadata(json!({
-                "reset_to_defaults": true,
-                "changes": changes,
-            }))
-            .dispatch()
-            .await?;
+        laravel::event::dispatch(SeverityRulesChanged {
+            actor_id: user.id,
+            changes: Value::Array(changes),
+            reset_to_defaults: true,
+        })
+        .await?;
 
         inertia::flash("toast", "Security severity rules reset to defaults.")?;
     } else {
