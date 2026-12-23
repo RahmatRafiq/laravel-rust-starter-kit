@@ -317,10 +317,26 @@ impl SecurityEvent {
     pub async fn prune(retention_days: i64) -> laravel::Result<u64> {
         let cutoff = laravel::now().minus(retention_days.days());
 
-        SecurityEvent::query()
-            .filter(SecurityEvent::created_at.lt(cutoff))
-            .delete()
-            .await
+        let mut deleted = 0;
+
+        // Short deletes keep a large backlog from holding one long lock while events are still being written.
+        loop {
+            let ids = SecurityEvent::query()
+                .filter(SecurityEvent::created_at.lt(&cutoff))
+                .order_by(SecurityEvent::id)
+                .limit(1_000)
+                .pluck(SecurityEvent::id)
+                .await?;
+
+            if ids.is_empty() {
+                return Ok(deleted);
+            }
+
+            deleted += SecurityEvent::query()
+                .filter(SecurityEvent::id.is_in(&ids))
+                .delete()
+                .await?;
+        }
     }
 }
 

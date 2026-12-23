@@ -1342,3 +1342,20 @@ async fn changing_email_notifies_the_old_address(app: Application) -> laravel::R
 
     Ok(())
 }
+
+#[laravel::test]
+async fn pruning_removes_old_events_across_batches(app: Application) -> laravel::Result<()> {
+    let expired = laravel::now().minus(91.days()).timestamp();
+
+    SecurityEvent::factory()
+        .state(move |event, _| event.created_at(expired))
+        .count(2_500)
+        .insert()
+        .await?;
+    SecurityEvent::factory().count(3).insert().await?;
+
+    assert_eq!(SecurityEvent::prune(90).await?, 2_500);
+    app.assert_database_count("security_events", 3).await;
+
+    Ok(())
+}
