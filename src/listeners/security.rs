@@ -1,4 +1,5 @@
-// These stay synchronous: the recorder reads the client IP and user agent from the request's context.
+// These stay synchronous: the framework auth events are not `Queueable`, and a queued listener would only add
+// a queue hop before the already-queued recording job.
 
 use laravel::auth::events::{LoginFailed, LoginThrottled, PasswordReset, Registered};
 use laravel::event::{Event, listener};

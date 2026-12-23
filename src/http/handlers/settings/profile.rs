@@ -72,14 +72,14 @@ pub async fn destroy(
         invalid!(password => "You are the last administrator. Assign another administrator before deleting your account.");
     }
 
-    laravel::event::dispatch(AccountDeleted {
+    let deleted = AccountDeleted {
         user_id: user.id,
         email: user.email.clone(),
-    })
-    .await?;
+    };
 
     auth.logout().await?;
     user.delete().await?;
+    laravel::event::dispatch(deleted).await?;
     inertia.clear_history();
 
     Ok(Redirect::to("/"))

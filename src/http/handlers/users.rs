@@ -158,17 +158,17 @@ pub async fn store(
     })
     .await?;
 
-    passwords.send_reset_link(&form.email).await?;
-    verification.send_link(&user).await?;
-
     laravel::event::dispatch(UserCreated {
         actor_id: actor.id,
         user_id: user.id,
-        name: user.name,
-        email: user.email,
+        name: user.name.clone(),
+        email: user.email.clone(),
         verified: form.verified,
     })
     .await?;
+
+    passwords.send_reset_link(&form.email).await?;
+    verification.send_link(&user).await?;
 
     inertia::flash(
         "toast",

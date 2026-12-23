@@ -20,9 +20,7 @@ pub async fn create() -> Page {
 pub async fn store(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword>) -> laravel::Result<Redirect> {
     passwords.send_reset_link(&form.email).await?;
 
-    if let Err(error) = laravel::event::dispatch(PasswordResetRequested { email: form.email }).await {
-        laravel::report(error);
-    }
+    laravel::event::dispatch(PasswordResetRequested { email: form.email }).await?;
 
     inertia::flash(
         "toast",

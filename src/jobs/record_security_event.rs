@@ -23,13 +23,11 @@ impl RecordSecurityEvent {
     pub async fn handle(self) -> laravel::Result<()> {
         let mut metadata = sanitize_metadata(self.metadata);
         let ids: Vec<u64> = [self.user_id, self.target_user_id].into_iter().flatten().collect();
-        let existing: Vec<u64> = User::query()
-            .filter(User::id.is_in(ids))
-            .get()
-            .await?
-            .iter()
-            .map(|user| user.id)
-            .collect();
+        let existing: Vec<u64> = if ids.is_empty() {
+            Vec::new()
+        } else {
+            User::query().filter(User::id.is_in(ids)).pluck(User::id).await?
+        };
         let user_id = keep_existing_user_id(self.user_id, &existing, "original_user_id", &mut metadata);
         let target_user_id =
             keep_existing_user_id(self.target_user_id, &existing, "original_target_user_id", &mut metadata);
