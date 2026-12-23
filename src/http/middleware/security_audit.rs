@@ -6,6 +6,7 @@ use laravel::http::{Next, StatusCode, middleware};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::http::handlers::impersonations;
 use crate::models::{SecurityEvent, SecurityEventKind, User};
 
 const MAX_USER_AGENT_LEN: usize = 512;
@@ -18,6 +19,23 @@ pub async fn capture_security_context(request: Request, next: Next) -> Response 
     if let Some(user_agent) = request.header("user-agent") {
         let user_agent: String = user_agent.chars().take(MAX_USER_AGENT_LEN).collect();
         context::add_hidden(SecurityEvent::USER_AGENT_CONTEXT_KEY, user_agent);
+    }
+
+    if let Some(request_id) = request.id() {
+        context::add_hidden(SecurityEvent::REQUEST_ID_CONTEXT_KEY, request_id.to_owned());
+    }
+
+    context::add_hidden(SecurityEvent::METHOD_CONTEXT_KEY, request.method().to_string());
+
+    if let Some(route) = request.current_route() {
+        context::add_hidden(SecurityEvent::ROUTE_CONTEXT_KEY, route.uri().to_owned());
+    }
+
+    // Read before the handler runs, so starting impersonation isn't attributed to itself and stopping it is.
+    if let Ok(session) = request.session()
+        && let Some(impersonator_id) = session.get::<u64>(impersonations::SESSION_KEY)
+    {
+        context::add_hidden(SecurityEvent::IMPERSONATOR_CONTEXT_KEY, impersonator_id);
     }
 
     next.run(request).await

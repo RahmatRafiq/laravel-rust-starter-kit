@@ -15,6 +15,8 @@ pub struct RecordSecurityEvent {
     pub ip: Option<String>,
     pub user_agent: Option<String>,
     pub metadata: Value,
+    #[serde(default)]
+    pub context: Option<Value>,
     pub created_at: Timestamp,
 }
 
@@ -39,6 +41,11 @@ impl RecordSecurityEvent {
             },
         };
 
+        let context = match self.context {
+            Some(context) => Some(snapshot_impersonator(context).await?),
+            None => None,
+        };
+
         create!(SecurityEvent {
             event: self.event,
             severity: severity.as_str(),
@@ -48,12 +55,27 @@ impl RecordSecurityEvent {
             ip: self.ip,
             user_agent: self.user_agent,
             metadata,
+            context,
             created_at: self.created_at,
         })
         .await?;
 
         Ok(())
     }
+}
+
+/// Replaces the impersonator's ID with a snapshot of who they were, so the trail outlives the account.
+async fn snapshot_impersonator(mut context: Value) -> laravel::Result<Value> {
+    let Some(map) = context.as_object_mut() else {
+        return Ok(context);
+    };
+
+    if let Some(id) = map.remove("impersonator_id").and_then(|id| id.as_u64()) {
+        let email = User::query().filter(User::id.eq(id)).pluck(User::email).await?.pop();
+        map.insert("impersonator".to_owned(), json!({ "id": id, "email": email }));
+    }
+
+    Ok(context)
 }
 
 /// Clears FK IDs if the user was deleted before this queued job ran, keeping the ID in metadata...

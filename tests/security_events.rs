@@ -7,6 +7,7 @@ use app::seeders;
 use laravel::auth::ResetPasswordEmail;
 use laravel::http::client::Attachment;
 use laravel::model::create;
+use laravel::queue::Queueable;
 use laravel::testing::prelude::*;
 use laravel::{mail, queue};
 
@@ -436,6 +437,7 @@ async fn record_security_event_job_sanitizes_sensitive_metadata_and_dispatches_t
             "client_secret": "do-not-store",
             "access_token": "do-not-store",
         }),
+        context: None,
         created_at: laravel::now().timestamp(),
     })
     .await
@@ -503,6 +505,7 @@ async fn record_security_event_job_handles_deleted_user_foreign_keys_gracefully(
         ip: Some("127.0.0.1".to_owned()),
         user_agent: Some("tester".to_owned()),
         metadata: json!({ "reason": "cleanup" }),
+        context: None,
         created_at: laravel::now().timestamp(),
     })
     .await
@@ -1414,6 +1417,164 @@ async fn pruning_removes_old_events_across_batches(app: Application) -> laravel:
 
     assert_eq!(SecurityEvent::prune(90).await?, 2_500);
     app.assert_database_count("security_events", 3).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn events_store_the_request_id_method_and_route_pattern(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let target = create!(User::factory() { name: "Old Name" }).await?;
+
+    let response = app
+        .patch(format!("/users/{}", target.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Fresh Name", "email": target.email }))
+        .await;
+    response.assert_redirect_to("/users");
+
+    let context = events_of(SecurityEventKind::UserUpdated).await?[0]
+        .context
+        .clone()
+        .expect("request context stored");
+    assert_eq!(context["request_id"].as_str(), response.header("x-request-id"));
+    assert_eq!(context["method"], json!("PATCH"));
+    assert_eq!(context["route"], json!("/users/{user}"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn actions_during_impersonation_record_the_impersonator(app: Application) -> laravel::Result<()> {
+    let _mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+    let member = create!(User::factory() { password: "old-password" }).await?;
+    let password_form = [
+        ("current_password", "old-password"),
+        ("password", "new-password"),
+        ("password_confirmation", "new-password"),
+    ];
+
+    let started = app
+        .post(format!("/users/{}/impersonate", member.id))
+        .acting_as(&admin)
+        .await;
+    started.assert_redirect_to("/dashboard");
+
+    let changed = app
+        .put("/settings/password")
+        .with_cookies_from(&started)
+        .form(password_form)
+        .await;
+    changed.assert_redirect();
+
+    app.delete("/impersonation")
+        .with_cookies_from(&changed)
+        .await
+        .assert_redirect_to("/users");
+
+    let impersonator = json!({ "id": admin.id, "email": admin.email });
+    let context_of = async |kind| -> laravel::Result<serde_json::Value> {
+        Ok(events_of(kind).await?[0]
+            .context
+            .clone()
+            .expect("request context stored"))
+    };
+    assert_eq!(
+        context_of(SecurityEventKind::AuthPasswordChanged).await?["impersonator"],
+        impersonator
+    );
+    assert_eq!(
+        context_of(SecurityEventKind::ImpersonationStopped).await?["impersonator"],
+        impersonator
+    );
+    assert!(
+        context_of(SecurityEventKind::ImpersonationStarted)
+            .await?
+            .get("impersonator")
+            .is_none()
+    );
+
+    let other = create!(User::factory() { password: "old-password" }).await?;
+    app.put("/settings/password")
+        .acting_as(&other)
+        .form(password_form)
+        .await
+        .assert_redirect();
+
+    let direct = events_of(SecurityEventKind::AuthPasswordChanged).await?;
+    let direct = direct[1].context.as_ref().expect("request context stored");
+    assert!(direct.get("impersonator").is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_deleted_impersonator_keeps_its_id_in_context(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let id = admin.id;
+    User::query().filter(User::id.eq(id)).delete().await?;
+
+    app.job(RecordSecurityEvent {
+        event: SecurityEventKind::UserUpdated.as_str().to_owned(),
+        severity: None,
+        user_id: None,
+        target_user_id: None,
+        subject: None,
+        ip: None,
+        user_agent: None,
+        metadata: json!({}),
+        context: Some(json!({ "request_id": "x", "method": "POST", "impersonator_id": id })),
+        created_at: laravel::now().timestamp(),
+    })
+    .await
+    .assert_succeeded();
+
+    let context = events_of(SecurityEventKind::UserUpdated).await?[0]
+        .context
+        .clone()
+        .expect("context stored");
+    assert_eq!(
+        context,
+        json!({ "request_id": "x", "method": "POST", "impersonator": { "id": id, "email": null } })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn events_recorded_outside_a_request_have_no_context(_app: Application) -> laravel::Result<()> {
+    SecurityEvent::record(SecurityEventKind::ImportCompleted)
+        .subject("x")
+        .dispatch()
+        .await;
+
+    assert_eq!(events_of(SecurityEventKind::ImportCompleted).await?[0].context, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn queued_jobs_from_before_the_context_column_still_record(app: Application) -> laravel::Result<()> {
+    let payload = json!({
+        "event": "import.completed",
+        "severity": null,
+        "user_id": null,
+        "target_user_id": null,
+        "subject": "x",
+        "ip": null,
+        "user_agent": null,
+        "metadata": {},
+        "created_at": laravel::now().timestamp(),
+    });
+    // The queue worker's own decoding path.
+    let job = <RecordSecurityEvent as Queueable>::__restore(payload).await?;
+
+    app.job(job).await.assert_succeeded();
+
+    let stored = events_of(SecurityEventKind::ImportCompleted).await?;
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].context, None);
 
     Ok(())
 }
