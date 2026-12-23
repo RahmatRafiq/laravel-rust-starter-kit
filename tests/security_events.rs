@@ -1,5 +1,5 @@
 use app::jobs::RecordSecurityEvent;
-use app::mail::SecuritySpikeAlert;
+use app::mail::{EmailChangedNotice, PasswordChangedNotice, SecuritySpikeAlert};
 use app::models::{Permission, Role, SecurityEvent, SecurityEventKind, Severity, User};
 use app::seeders;
 use laravel::auth::ResetPasswordEmail;
@@ -1279,6 +1279,66 @@ async fn throttled_requests_are_recorded(app: Application) -> laravel::Result<()
         .assert_ok()
         .assert_inertia()
         .equals("summary.denied_24h", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_password_emails_the_account_owner(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = create!(User::factory() { password: "old-password" }).await?;
+
+    app.put("/settings/password")
+        .acting_as(&user)
+        .form([
+            ("current_password", "old-password"),
+            ("password", "new-password"),
+            ("password_confirmation", "new-password"),
+        ])
+        .await
+        .assert_redirect();
+
+    mail.assert_queued_times::<PasswordChangedNotice>(1);
+    mail.assert_queued_where::<PasswordChangedNotice>(|queued| {
+        queued.has_to(&user.email)
+            && queued.mailable().name == user.name
+            && queued.html().is_some_and(|html| !html.contains("new-password"))
+    });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_email_notifies_the_old_address(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+    let user = User::factory().create().await?;
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .form([("name", user.name.as_str()), ("email", "self@example.com")])
+        .await
+        .assert_redirect();
+
+    mail.assert_queued_times::<EmailChangedNotice>(1);
+    mail.assert_queued_where::<EmailChangedNotice>(|queued| {
+        queued.has_to(&user.email)
+            && !queued.has_to("self@example.com")
+            && queued.mailable().new_email == "self@example.com"
+    });
+
+    app.patch(format!("/users/{}", user.id))
+        .acting_as(&admin)
+        .json(json!({ "name": user.name, "email": "admin-set@example.com" }))
+        .await
+        .assert_redirect_to("/users");
+
+    mail.assert_queued_times::<EmailChangedNotice>(2);
+    mail.assert_queued_where::<EmailChangedNotice>(|queued| {
+        queued.has_to("self@example.com")
+            && !queued.has_to("admin-set@example.com")
+            && queued.mailable().new_email == "admin-set@example.com"
+    });
 
     Ok(())
 }
