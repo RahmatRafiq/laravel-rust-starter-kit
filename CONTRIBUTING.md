@@ -31,7 +31,7 @@ Please read [`AGENTS.md`](AGENTS.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) be
 - **Colocate model, policy, and factory** in the same file under `src/models/`.
 - **Do not commit `Cargo.lock`** (the starter kit intentionally tracks only `Cargo.toml`).
 - **Stay in scope.** Do not add billing, multi-tenancy, 2FA, or MCP features.
-- **Reuse existing UI components** (`DataTable`, `Combobox`, `DatePicker`, `CsvImportDialog`, `ConfirmDialog`, `Sheet`) rather than raw native selects/date inputs.
+- **Reuse existing UI components** (`DataTable`, `Combobox`, `DatePicker`, `CsvImportSheet`, `ConfirmDialog`, `Sheet`) rather than raw native selects/date inputs.
 
 ## Branches & Commits
 

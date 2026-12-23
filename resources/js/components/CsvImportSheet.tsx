@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { ImportReport } from '@/types';
 
-interface CsvImportDialogProps {
+interface CsvImportSheetProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
@@ -32,7 +32,7 @@ function readImportReport(flash: unknown): ImportReport | null {
     return candidate as ImportReport;
 }
 
-export function CsvImportDialog({ open, onOpenChange, title, description, action, sampleCsv }: CsvImportDialogProps) {
+export function CsvImportSheet({ open, onOpenChange, title, description, action, sampleCsv }: CsvImportSheetProps) {
     const [file, setFile] = useState<File | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);

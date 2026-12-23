@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Search security events by exact request ID.
 
 ### Changed
+- `CsvImportDialog` renamed `CsvImportSheet` (it is a side sheet; `*Dialog` is reserved for centered modals).
 - Upgraded `laravel-rust` from `0.4` to `0.5`.
 - A locked-out login now shows a validation error on the email field instead of a `429` page; logins use the framework limiter (5 per minute per email and IPv4 address or IPv6 `/64` network).
 - `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per client network (IPv4 address or IPv6 `/64`) and subject: a burst of `SECURITY_SPIKE_THRESHOLD`, then about that many per `SECURITY_SPIKE_WINDOW_MINUTES`.
