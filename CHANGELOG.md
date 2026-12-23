@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Severity rules are cached, and retention pruning deletes in batches of 1,000.
 
 ### Fixed
-- An unauthorized export is recorded once (`authz.denied`) instead of also as `export.denied`.
+- An unauthorized export is recorded at most once (`authz.denied`) instead of also as `export.denied`.
 - A failure while recording a security event no longer fails the request.
 
 ### Planned for v0.2
