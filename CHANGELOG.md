@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Event detail sheet on `/security` with a summary view and a raw JSON view with a copy button; the event name, in a pinned leftmost column, opens it.
 - Request context on new security events in a `context` column (run `migrate`): `request_id`, method, route pattern, and impersonator. Events recorded before this, or outside a request, have none.
 - Search security events by exact request ID.
+- Demo security events from the seeder carry a request context, including an action taken during impersonation, so the detail sheet shows complete data.
 
 ### Changed
 - `CsvImportDialog` renamed `CsvImportSheet` (it is a side sheet; `*Dialog` is reserved for centered modals).
