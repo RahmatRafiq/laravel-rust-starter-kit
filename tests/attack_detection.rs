@@ -61,8 +61,29 @@ async fn only_the_offending_parameter_is_stored(app: Application) -> laravel::Re
     app.get(format!("/?token=SECRET123&q={SQLI_QUERY}")).await.assert_ok();
 
     let event = single_attack(SecurityEventKind::AttackSqli).await?;
-    let row = format!("{:?}{}{:?}", event.subject, event.metadata, event.context);
+    let row = json!(event).to_string();
     assert!(!row.contains("SECRET123"), "{row}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn token_like_path_segments_are_redacted(app: Application) -> laravel::Result<()> {
+    let token = "a1B2-c3D4_".repeat(7)[..64].to_owned();
+
+    app.get(format!("/reset-password/{token}?q={SQLI_QUERY}")).await;
+    let event = single_attack(SecurityEventKind::AttackSqli).await?;
+    assert_eq!(event.subject.as_deref(), Some("/reset-password/{redacted}"));
+    let row = json!(event).to_string();
+    assert!(!row.contains(&token), "{row}");
+
+    app.get(format!("/reset-password/{token}/.env.php")).await;
+    let probe = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::AttackProbe.as_str()))
+        .await?
+        .expect("attack.probe event recorded");
+    assert_eq!(probe.metadata["excerpt"], json!("/reset-password/{redacted}/.env.php"));
+    let row = json!(probe).to_string();
+    assert!(!row.contains(&token), "{row}");
 
     Ok(())
 }
@@ -128,6 +149,37 @@ async fn a_burst_of_missing_paths_is_one_scan_and_capped_probes_per_network(app:
         .expect("attack.scan event recorded");
     assert_eq!(scan.subject.as_deref(), Some("203.0.113.9"));
     assert_eq!(scan.metadata, json!({ "not_found_count": 6, "window_minutes": 5 }));
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_low_scan_thresholds)]
+async fn scans_are_counted_in_a_fixed_window(app: Application) -> laravel::Result<()> {
+    let scans = || {
+        SecurityEvent::query()
+            .filter(SecurityEvent::event.eq(SecurityEventKind::AttackScan.as_str()))
+            .count()
+    };
+    let miss = async |times: usize| {
+        for _ in 0..times {
+            app.get("/missing").await.assert_not_found();
+        }
+    };
+
+    miss(3).await;
+    app.travel(4.minutes());
+    miss(2).await;
+    assert_eq!(scans().await?, 0);
+    miss(1).await;
+    assert_eq!(scans().await?, 1);
+    miss(10).await;
+    assert_eq!(scans().await?, 1);
+
+    app.travel(2.minutes());
+    miss(5).await;
+    assert_eq!(scans().await?, 1);
+    miss(1).await;
+    assert_eq!(scans().await?, 2);
 
     Ok(())
 }

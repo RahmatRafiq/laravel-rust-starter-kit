@@ -7,6 +7,8 @@ use crate::models::SecurityEventKind;
 
 const MAX_EXCERPT_CHARS: usize = 200;
 
+const MIN_TOKEN_SEGMENT_LEN: usize = 24;
+
 const MAX_UPLOAD_SCAN_BYTES: usize = 8 * 1024;
 
 const PROBE_PREFIXES: &[&str] = &[
@@ -259,12 +261,34 @@ pub fn inspect(path: &str, query: Option<&str>, user_agent: Option<&str>, refere
 
     let (kind, input) = first?;
 
+    // Redacting before truncating, so a token cut short by the limit cannot slip through.
+    let excerpt = match input.location {
+        Location::Path => redact_path(input.original),
+        _ => input.original.to_owned(),
+    };
+
     Some(Detection {
         kind,
         location: input.location,
         matches,
-        excerpt: input.original.chars().take(MAX_EXCERPT_CHARS).collect(),
+        excerpt: excerpt.chars().take(MAX_EXCERPT_CHARS).collect(),
     })
+}
+
+/// Hides path segments that look like secrets, such as password reset tokens. Attack payloads
+/// carry other characters, so they stay readable.
+pub fn redact_path(path: &str) -> String {
+    path.split('/')
+        .map(|segment| {
+            let token_like = segment.len() >= MIN_TOKEN_SEGMENT_LEN
+                && segment
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+
+            if token_like { "{redacted}" } else { segment }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 pub fn inspect_upload(bytes: &[u8]) -> Option<&'static str> {

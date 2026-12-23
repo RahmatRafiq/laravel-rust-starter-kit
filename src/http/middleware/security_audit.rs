@@ -1,17 +1,15 @@
 use laravel::auth::Auth;
+use laravel::context;
 use laravel::errors;
 use laravel::http::middleware::TokenMismatch;
 use laravel::http::{Next, StatusCode, middleware};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
-use laravel::time::ToSpan;
-use laravel::{cache, context};
 use serde_json::json;
 
 use crate::config::security::Security;
 use crate::http::handlers::impersonations;
 use crate::models::{SecurityEvent, SecurityEventKind, User};
-use crate::support::attack_signatures;
+use crate::support::{attack_signatures, window_counter};
 
 const MAX_USER_AGENT_LEN: usize = 512;
 const MAX_SUBJECT_LEN: usize = 255;
@@ -61,7 +59,10 @@ async fn record_signature_match(request: &Request) {
         return;
     };
 
-    let subject: String = request.path().chars().take(MAX_SUBJECT_LEN).collect();
+    let subject: String = attack_signatures::redact_path(request.path())
+        .chars()
+        .take(MAX_SUBJECT_LEN)
+        .collect();
     let matches: Vec<&str> = detection.matches.iter().map(|kind| kind.as_str()).collect();
 
     SecurityEvent::record(detection.kind)
@@ -82,20 +83,8 @@ async fn record_scan(network: &str) -> laravel::Result<()> {
         let security = config.section::<Security>();
         (security.scan_threshold, security.scan_window_minutes.max(1))
     };
-    if threshold == 0 {
-        return Ok(());
-    }
 
-    let window = window_minutes.minutes();
-    let limit = Limit::per(u32::try_from(threshold).unwrap_or(u32::MAX), window);
-    if rate_limit::attempt(&format!("security:404:{network}"), limit)
-        .await?
-        .is_ok()
-    {
-        return Ok(());
-    }
-
-    if cache::add(&format!("security:scan_reported:{network}"), true, window).await? {
+    if window_counter::exceeds_once(&format!("security:404:{network}"), threshold, window_minutes).await? {
         SecurityEvent::record(SecurityEventKind::AttackScan)
             .subject(network)
             .metadata(json!({
