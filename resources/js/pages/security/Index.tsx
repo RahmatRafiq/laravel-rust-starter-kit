@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react';
-import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { Eye, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { DetailGrid } from '@/components/DetailGrid';
+import { SecurityEventSheet } from '@/components/SecurityEventSheet';
 import { SecuritySeveritySheet, severityBadgeVariant, severityLabel } from '@/components/SecuritySeveritySheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -66,6 +66,9 @@ export default function SecurityIndex({
 }: Props) {
     const [sheetOpen, setSheetOpen] = useState(false);
     const [reloading, setReloading] = useState(false);
+    // Kept separate from `eventOpen` so the sheet still has content while it animates closed.
+    const [viewingEvent, setViewingEvent] = useState<SecurityEventRow | null>(null);
+    const [eventOpen, setEventOpen] = useState(false);
 
     const hasFilters = Boolean(filters.event || filters.severity || filters.user || filters.from || filters.to);
     const customizedCount = useMemo(() => severity_rules.filter((rule) => rule.customized).length, [severity_rules]);
@@ -126,15 +129,28 @@ export default function SecurityIndex({
                 id: 'actor',
                 header: 'Actor',
                 enableSorting: false,
-                cell: ({ row }) =>
-                    row.original.actor ? (
+                cell: ({ row }) => {
+                    const { actor, context } = row.original;
+                    const impersonator = context?.impersonator;
+
+                    return (
                         <div className="min-w-0">
-                            <p className="truncate font-medium text-foreground">{row.original.actor.name}</p>
-                            <p className="truncate text-xs text-muted-foreground">{row.original.actor.email}</p>
+                            {actor ? (
+                                <>
+                                    <p className="truncate font-medium text-foreground">{actor.name}</p>
+                                    <p className="truncate text-xs text-muted-foreground">{actor.email}</p>
+                                </>
+                            ) : (
+                                <span className="text-xs text-muted-foreground">System / Guest</span>
+                            )}
+                            {impersonator && (
+                                <p className="truncate text-xs text-muted-foreground">
+                                    via {impersonator.email ?? `user #${impersonator.id}`}
+                                </p>
+                            )}
                         </div>
-                    ) : (
-                        <span className="text-xs text-muted-foreground">System / Guest</span>
-                    ),
+                    );
+                },
             },
             {
                 id: 'target_user',
@@ -166,6 +182,27 @@ export default function SecurityIndex({
                 header: 'IP',
                 cell: ({ row }) => (
                     <span className="font-mono text-xs text-muted-foreground">{row.original.ip ?? '—'}</span>
+                ),
+            },
+            {
+                id: 'actions',
+                header: () => <span className="sr-only">Actions</span>,
+                enableSorting: false,
+                enableHiding: false,
+                cell: ({ row }) => (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label="View details"
+                        onClick={() => {
+                            setViewingEvent(row.original);
+                            setEventOpen(true);
+                        }}
+                    >
+                        <Eye className="size-4" />
+                    </Button>
                 ),
             },
         ],
@@ -309,51 +346,19 @@ export default function SecurityIndex({
                     </div>
                 </div>
 
-                <DataTable
-                    paginator={events}
-                    query={table}
-                    columns={columns}
-                    searchPlaceholder="Search by event, severity, subject, IP, or user..."
-                    emptyText="No security events found."
-                    renderSubComponent={(row) => (
-                        <div className="flex flex-col gap-3">
-                            <DetailGrid
-                                items={[
-                                    {
-                                        key: 'severity',
-                                        title: 'Severity',
-                                        subtitle: severityLabel(row.severity),
-                                    },
-                                    {
-                                        key: 'user_agent',
-                                        title: 'User Agent',
-                                        subtitle: row.user_agent ?? '—',
-                                        subtitleClassName: 'break-all font-mono',
-                                    },
-                                    {
-                                        key: 'ip',
-                                        title: 'IP Address',
-                                        subtitle: row.ip ?? '—',
-                                        subtitleClassName: 'font-mono',
-                                    },
-                                    {
-                                        key: 'subject',
-                                        title: 'Subject',
-                                        subtitle: row.subject ?? '—',
-                                        subtitleClassName: 'break-all font-mono',
-                                    },
-                                ]}
-                            />
-                            <div className="rounded-md border bg-background p-3">
-                                <p className="mb-1.5 text-xs font-medium text-foreground">Metadata</p>
-                                <pre className="overflow-x-auto font-mono text-xs text-muted-foreground">
-                                    {JSON.stringify(row.metadata ?? {}, null, 2)}
-                                </pre>
-                            </div>
-                        </div>
-                    )}
-                />
+                {/* The table scrolls sideways on most screens; pin the last column so "View details" stays reachable. */}
+                <div className="[&_td:last-child]:sticky [&_td:last-child]:right-0 [&_td:last-child]:bg-card [&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:bg-muted">
+                    <DataTable
+                        paginator={events}
+                        query={table}
+                        columns={columns}
+                        searchPlaceholder="Search by event, severity, subject, IP, request ID, or user..."
+                        emptyText="No security events found."
+                    />
+                </div>
             </div>
+
+            <SecurityEventSheet event={viewingEvent} open={eventOpen} onOpenChange={setEventOpen} />
 
             {can.manage && (
                 <SecuritySeveritySheet
