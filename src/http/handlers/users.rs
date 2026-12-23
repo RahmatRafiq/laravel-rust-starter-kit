@@ -15,7 +15,7 @@ use crate::models::{Role, SecurityEvent, User, UserPolicy};
 
 #[derive(Serialize)]
 struct RoleOption {
-    id: i64,
+    id: u64,
     name: String,
 }
 
@@ -37,7 +37,7 @@ struct UserAbilities {
 
 #[derive(Serialize)]
 struct UserRow {
-    id: i64,
+    id: u64,
     name: String,
     email: String,
     email_verified_at: Option<Timestamp>,
@@ -48,7 +48,7 @@ struct UserRow {
 
 #[derive(Serialize)]
 struct UserFormData {
-    id: i64,
+    id: u64,
     name: String,
     email: String,
 }

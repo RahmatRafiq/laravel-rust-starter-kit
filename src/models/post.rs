@@ -6,9 +6,9 @@ use crate::models::{Category, Permission, User};
 
 #[model]
 pub struct Post {
-    pub id: i64,
-    pub user_id: i64,
-    pub category_id: Option<i64>,
+    pub id: u64,
+    pub user_id: u64,
+    pub category_id: Option<u64>,
     pub title: String,
     pub body: String,
     #[default]

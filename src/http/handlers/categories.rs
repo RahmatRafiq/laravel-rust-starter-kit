@@ -10,7 +10,7 @@ use crate::models::{Category, CategoryPolicy, User};
 
 #[derive(Serialize)]
 struct CategoryRow {
-    id: i64,
+    id: u64,
     name: String,
     posts_count: u64,
     created_at: Timestamp,
@@ -18,7 +18,7 @@ struct CategoryRow {
 
 #[derive(Serialize)]
 struct CategoryFormData {
-    id: i64,
+    id: u64,
     name: String,
 }
 

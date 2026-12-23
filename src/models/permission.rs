@@ -5,7 +5,7 @@ use crate::models::Role;
 
 #[model]
 pub struct Permission {
-    pub id: i64,
+    pub id: u64,
     pub name: String,
     pub description: Option<String>,
     pub created_at: Timestamp,

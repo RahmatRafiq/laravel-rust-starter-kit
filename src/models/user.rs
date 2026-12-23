@@ -12,7 +12,7 @@ use crate::models::{Permission, Post, Role};
 #[model]
 #[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
-    pub id: i64,
+    pub id: u64,
     pub name: String,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
@@ -80,7 +80,7 @@ impl Abilities {
 
     /// Non-admins may only hand out permissions they already hold, so delegated
     /// role management can never be used to escalate privileges.
-    pub fn holds(&self, permission_ids: &[i64]) -> bool {
+    pub fn holds(&self, permission_ids: &[u64]) -> bool {
         self.is_admin()
             || permission_ids
                 .iter()
@@ -89,7 +89,7 @@ impl Abilities {
 }
 
 #[laravel::once]
-async fn load_abilities(user_id: i64) -> laravel::Result<Arc<Abilities>> {
+async fn load_abilities(user_id: u64) -> laravel::Result<Arc<Abilities>> {
     let roles: Vec<String> = Role::query()
         .has_where(Role::users, User::id.eq(user_id))
         .order_by(Role::name.asc())
@@ -111,7 +111,7 @@ async fn load_abilities(user_id: i64) -> laravel::Result<Arc<Abilities>> {
 }
 
 #[laravel::once]
-async fn admin_ids() -> laravel::Result<Arc<BTreeSet<i64>>> {
+async fn admin_ids() -> laravel::Result<Arc<BTreeSet<u64>>> {
     let ids = User::query()
         .has_where(User::roles, Role::name.eq(Role::ADMIN))
         .get()
@@ -209,7 +209,7 @@ impl UserPolicy {
     ) -> laravel::Result<Option<&'static str>> {
         let abilities = user.abilities().await?;
         let current = target.roles().get().await?;
-        let added: Vec<i64> = requested
+        let added: Vec<u64> = requested
             .iter()
             .filter(|role| !current.iter().any(|held| held.id == role.id))
             .map(|role| role.id)
@@ -227,7 +227,7 @@ impl UserPolicy {
             return Ok(Some("At least one administrator is required."));
         }
 
-        let granted: Vec<i64> = Permission::query()
+        let granted: Vec<u64> = Permission::query()
             .has_where(Permission::roles, Role::id.is_in(added))
             .get()
             .await?

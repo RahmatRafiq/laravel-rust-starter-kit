@@ -28,7 +28,7 @@ pub async fn create() -> Page {
 
 pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email, login.request().ip());
+    let key = format!("login:{}|{}", login.email, login.request().ip_network());
 
     if let Err(error) = rate_limit::check(&key, limit).await? {
         SecurityEvent::record(SecurityEvent::AUTH_RATE_LIMITED)
@@ -74,7 +74,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 }
 
 pub async fn destroy(auth: Auth<User>, inertia: Inertia, request: Request) -> laravel::Result<Redirect> {
-    if let Some(impersonator_id) = request.session()?.pull::<i64>(impersonations::SESSION_KEY) {
+    if let Some(impersonator_id) = request.session()?.pull::<u64>(impersonations::SESSION_KEY) {
         let impersonated: Option<User> = request.user().await?;
         let actor_exists = User::find(impersonator_id).await?.is_some();
 

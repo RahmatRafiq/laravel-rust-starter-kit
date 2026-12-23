@@ -17,14 +17,14 @@ pub struct SecurityEventFilters {
     pub event: Option<String>,
     #[validate(max_length(20))]
     pub severity: Option<String>,
-    pub user: Option<i64>,
+    pub user: Option<u64>,
     pub from: Option<civil::Date>,
     pub to: Option<civil::Date>,
 }
 
 #[derive(Serialize)]
 struct UserSummary {
-    id: i64,
+    id: u64,
     name: String,
     email: String,
 }
@@ -41,7 +41,7 @@ impl From<&User> for UserSummary {
 
 #[derive(Serialize)]
 struct SecurityEventRow {
-    id: i64,
+    id: u64,
     event: String,
     severity: String,
     subject: Option<String>,

@@ -26,12 +26,12 @@ const SENSITIVE_KEY_PARTS: &[&str] = &[
 
 #[model]
 pub struct SecurityEvent {
-    pub id: i64,
+    pub id: u64,
     pub event: String,
     #[default]
     pub severity: String,
-    pub user_id: Option<i64>,
-    pub target_user_id: Option<i64>,
+    pub user_id: Option<u64>,
+    pub target_user_id: Option<u64>,
     pub subject: Option<String>,
     pub ip: Option<String>,
     pub user_agent: Option<String>,
@@ -47,7 +47,7 @@ pub struct SecurityEvent {
 
 #[model]
 pub struct SecurityEventSeverity {
-    pub id: i64,
+    pub id: u64,
     pub event: String,
     pub severity: String,
     pub created_at: Timestamp,
@@ -175,8 +175,8 @@ impl SecurityEvent {
 pub struct SecurityEventRecorder {
     event: String,
     severity: Option<String>,
-    user_id: Option<i64>,
-    target_user_id: Option<i64>,
+    user_id: Option<u64>,
+    target_user_id: Option<u64>,
     subject: Option<String>,
     ip: Option<String>,
     user_agent: Option<String>,
@@ -189,7 +189,7 @@ impl SecurityEventRecorder {
         self
     }
 
-    pub fn user_id(mut self, user_id: Option<i64>) -> Self {
+    pub fn user_id(mut self, user_id: Option<u64>) -> Self {
         self.user_id = user_id;
         self
     }
@@ -199,7 +199,7 @@ impl SecurityEventRecorder {
         self
     }
 
-    pub fn target_user_id(mut self, target_user_id: Option<i64>) -> Self {
+    pub fn target_user_id(mut self, target_user_id: Option<u64>) -> Self {
         self.target_user_id = target_user_id;
         self
     }
@@ -309,8 +309,8 @@ impl SecurityEventFactory {
         create!(SecurityEvent {
             event: SecurityEvent::AUTH_LOGIN_SUCCESS,
             severity: SecurityEvent::SEVERITY_INFO,
-            user_id: None::<i64>,
-            target_user_id: None::<i64>,
+            user_id: None::<u64>,
+            target_user_id: None::<u64>,
             subject: None::<String>,
             ip: Some("127.0.0.1".to_owned()),
             user_agent: Some("test-agent".to_owned()),

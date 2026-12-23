@@ -28,6 +28,7 @@ Start with `<docs>/documentation.md` for the full table of contents, or open the
 | AI agents, tools, streaming, media, embeddings, classification | `ai.md` |
 | Cache, session, storage, HTTP client, rate limiting | `cache.md`, `session.md`, `filesystem.md`, `http-client.md`, `rate-limiting.md` |
 | Inertia, views, head metadata | `inertia.md`, `views.md`, `head.md` |
+| Localization: translations, plurals, request and recipient languages | `localization.md` |
 | Time, strings, console commands | `time.md`, `strings.md`, `console.md` |
 | Testing | `testing.md` |
 
@@ -65,6 +66,7 @@ Write idiomatic Rust guided by Laravel's emphasis on clarity and developer ergon
 | Events & listeners | `src/events/` and `src/listeners/` |
 | Feature flags | `src/features.rs` |
 | Console commands & schedule | `src/console/` (`src/console/mod.rs` for the schedule) |
+| Translations | `lang/`, one JSON file per language (e.g., `lang/es.json`); `laravel lang:publish es` adds Laravel's own messages |
 | Container services & API clients | `src/services/` |
 | Shared value objects, enums, custom errors & custom drivers | `src/support/` (organized by domain when needed, e.g., `src/support/billing/`) |
 

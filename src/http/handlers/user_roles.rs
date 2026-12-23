@@ -11,7 +11,7 @@ use crate::models::{Role, SecurityEvent, User, UserPolicy};
 pub struct UpdateUserRoles {
     #[serde(default)]
     #[validate(bail, max_items(50), each(exists(Role::id)))]
-    role_ids: Vec<i64>,
+    role_ids: Vec<u64>,
 }
 
 pub async fn update(
