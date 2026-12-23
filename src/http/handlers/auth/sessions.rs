@@ -28,7 +28,7 @@ pub async fn create() -> Page {
 
 pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email, login.request().ip());
+    let key = format!("login:{}|{}", login.email, login.request().ip_network());
 
     if let Err(error) = rate_limit::check(&key, limit).await? {
         SecurityEvent::record(SecurityEvent::AUTH_RATE_LIMITED)
