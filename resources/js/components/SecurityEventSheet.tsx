@@ -1,5 +1,5 @@
 import { Copy } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { toast } from 'sonner';
 
 import { severityBadgeVariant, severityLabel } from '@/components/SecuritySeveritySheet';
@@ -39,10 +39,18 @@ function UserValue({ user }: { user: SecurityUserSummary }) {
     );
 }
 
-function MetadataValue({ value }: { value: unknown }) {
+const scrollableBlockClass =
+    'rounded-md border bg-muted font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+
+function MetadataValue({ name, value }: { name: string; value: unknown }) {
     if (value !== null && typeof value === 'object') {
         return (
-            <pre className="overflow-x-auto rounded-md border bg-muted p-2 font-mono text-xs break-normal">
+            <pre
+                role="region"
+                aria-label={`${name} JSON`}
+                tabIndex={0}
+                className={cn(scrollableBlockClass, 'overflow-x-auto p-2 break-normal')}
+            >
                 {JSON.stringify(value, null, 2)}
             </pre>
         );
@@ -61,12 +69,14 @@ function Summary({ event }: { event: SecurityEventRow }) {
         <div className="flex flex-col gap-4">
             <Section title="Who">
                 <dl className="flex flex-col gap-3">
-                    <Field label="Actor">{event.actor ? <UserValue user={event.actor} /> : 'System / Guest'}</Field>
-                    {impersonator && (
-                        <p className="text-sm break-words text-muted-foreground">
-                            Performed via impersonation by {impersonator.email ?? `user #${impersonator.id}`}
-                        </p>
-                    )}
+                    <Field label="Actor">
+                        {event.actor ? <UserValue user={event.actor} /> : 'System / Guest'}
+                        {impersonator && (
+                            <span className="mt-1 block break-words text-muted-foreground">
+                                Performed via impersonation by {impersonator.email ?? `user #${impersonator.id}`}
+                            </span>
+                        )}
+                    </Field>
                     <Field label="Target">{event.target_user && <UserValue user={event.target_user} />}</Field>
                 </dl>
             </Section>
@@ -105,7 +115,7 @@ function Summary({ event }: { event: SecurityEventRow }) {
                     <dl className="flex flex-col gap-3">
                         {metadata.map(([key, value]) => (
                             <Field key={key} label={key}>
-                                <MetadataValue value={value} />
+                                <MetadataValue name={key} value={value} />
                             </Field>
                         ))}
                     </dl>
@@ -135,7 +145,14 @@ function Raw({ event }: { event: SecurityEventRow }) {
                 <Copy />
                 Copy
             </Button>
-            <pre className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">{json}</pre>
+            <pre
+                role="region"
+                aria-label="Raw event JSON"
+                tabIndex={0}
+                className={cn(scrollableBlockClass, 'min-h-0 flex-1 overflow-auto p-3')}
+            >
+                {json}
+            </pre>
         </div>
     );
 }
@@ -144,25 +161,22 @@ export function SecurityEventSheet({
     event,
     open,
     onOpenChange,
+    returnFocusRef,
 }: {
     event: SecurityEventRow | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    returnFocusRef: RefObject<HTMLElement | null>;
 }) {
-    const openerRef = useRef<HTMLElement | null>(null);
-
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
             {event && (
                 <SheetContent
                     className="w-full sm:max-w-xl"
                     // Radix only restores focus to a `SheetTrigger`, and this sheet is opened from table rows.
-                    onOpenAutoFocus={() => {
-                        openerRef.current = document.activeElement as HTMLElement | null;
-                    }}
                     onCloseAutoFocus={(closeEvent) => {
                         closeEvent.preventDefault();
-                        openerRef.current?.focus();
+                        returnFocusRef.current?.focus();
                     }}
                 >
                     <SheetHeader>

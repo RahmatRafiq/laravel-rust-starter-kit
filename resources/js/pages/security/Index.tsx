@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { SecurityEventSheet } from '@/components/SecurityEventSheet';
 import { SecuritySeveritySheet, severityBadgeVariant, severityLabel } from '@/components/SecuritySeveritySheet';
@@ -69,6 +69,8 @@ export default function SecurityIndex({
     // Kept separate from `eventOpen` so the sheet still has content while it animates closed.
     const [viewingEvent, setViewingEvent] = useState<SecurityEventRow | null>(null);
     const [eventOpen, setEventOpen] = useState(false);
+    // Safari does not focus a clicked button, so the opener is recorded rather than read from `activeElement`.
+    const eventOpenerRef = useRef<HTMLButtonElement | null>(null);
 
     const hasFilters = Boolean(filters.event || filters.severity || filters.user || filters.from || filters.to);
     const customizedCount = useMemo(() => severity_rules.filter((rule) => rule.customized).length, [severity_rules]);
@@ -111,9 +113,9 @@ export default function SecurityIndex({
                     <button
                         type="button"
                         aria-haspopup="dialog"
-                        title={row.original.event}
                         className="block w-30 cursor-pointer wrap-anywhere rounded-xs text-left font-mono text-xs text-primary underline decoration-muted-foreground/40 underline-offset-4 outline-none hover:decoration-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-auto sm:wrap-normal"
-                        onClick={() => {
+                        onClick={(event) => {
+                            eventOpenerRef.current = event.currentTarget;
                             setViewingEvent(row.original);
                             setEventOpen(true);
                         }}
@@ -349,7 +351,12 @@ export default function SecurityIndex({
                 />
             </div>
 
-            <SecurityEventSheet event={viewingEvent} open={eventOpen} onOpenChange={setEventOpen} />
+            <SecurityEventSheet
+                event={viewingEvent}
+                open={eventOpen}
+                onOpenChange={setEventOpen}
+                returnFocusRef={eventOpenerRef}
+            />
 
             {can.manage && (
                 <SecuritySeveritySheet
