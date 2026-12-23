@@ -4,7 +4,7 @@ This document gives contributors a quick map of how the Laravel for Rust Starter
 
 ## Stack
 
-- **Backend:** Rust (edition 2024), `laravel-rust` `0.4`, PostgreSQL
+- **Backend:** Rust (edition 2024), `laravel-rust` `0.5`, PostgreSQL
 - **Frontend:** Inertia v3, React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Vite Plus
 - **Queue / Cache / Mail:** Laravel's built-in queue (`database` locally, `sync` in tests), cache, mail (`log` locally), and scheduler
 
@@ -15,10 +15,12 @@ This document gives contributors a quick map of how the Laravel for Rust Starter
 | `src/app.rs` | Application wiring: module-level `migrations!`, auth session guard, routing, and web middleware |
 | `src/routes/` | `web.rs`, `api.rs`, `channels.rs` route definitions |
 | `src/http/handlers/` | Lean CRUD handlers and focused sub-resource modules (`impersonations.rs`, `user_exports.rs`, `user_imports.rs`, `post_exports.rs`, `post_imports.rs`, `restored_posts.rs`, `purged_posts.rs`, `user_roles.rs`) |
-| `src/http/middleware/` | `HandleInertiaRequests` (shared props, error page) and `record_authorization_denials` (`security_audit.rs`) |
+| `src/http/middleware/` | `HandleInertiaRequests` (shared props, error page), `capture_security_context`, and `record_denied_requests` (`security_audit.rs`) |
 | `src/models/` | Colocated model + `#[policy]` + `#[factory]` per file (`user.rs`, `role.rs`, `permission.rs`, `post.rs`, `category.rs`, `security_event.rs`) |
+| `src/events/` | Domain events, grouped by area (`auth.rs`, `accounts.rs`, `access.rs`, `data_transfer.rs`) |
+| `src/listeners/` | `security.rs` (records audit events) and `account_notifications.rs` (password and email change notices) |
 | `src/jobs/` | Queued jobs (`RecordSecurityEvent`) — must be declared in `src/lib.rs` so `#[job]` is discovered |
-| `src/mail/` | Mailables (`SecuritySpikeAlert`) paired with templates in `resources/views/mail/` |
+| `src/mail/` | Mailables (`SecuritySpikeAlert`, `PasswordChangedNotice`, `EmailChangedNotice`) paired with templates in `resources/views/mail/` |
 | `src/console/` | Console commands and `#[schedule::tasks]` definitions (`detect_security_spikes`, `prune_security_events`, `prune_trashed_posts`) |
 | `src/config/` | Typed config sections (`database.rs`, `cors.rs`, `security.rs`, `services.rs`) |
 | `src/support/` | Zero-dependency shared utilities (`csv.rs`: RFC 4180 parser, formula-safe writer, email masking, import report types) |
@@ -33,18 +35,30 @@ This document gives contributors a quick map of how the Laravel for Rust Starter
 
 ```text
 HTTP Request
-  -> StartSession / Authenticate / Handler or Valid<T> authorization
-  -> record_authorization_denials middleware (catches 403, skips CSRF TokenMismatch)
-  -> SecurityEvent::record(...).dispatch()
-       (sanitizes metadata recursively: strips password, token, secret, cookie,
-        authorization, credential, api_key, csrf, session, raw_body, body)
+  -> capture_security_context (IP and user agent into hidden request context)
+  -> record_denied_requests (403 -> authz.denied, except CSRF TokenMismatch;
+                             429 -> request.throttled)
+  -> Handler
+       -> domain event (kit events in src/events/, or the framework's
+          LoginFailed, LoginThrottled, PasswordReset, Registered)
+       -> listener in src/listeners/security.rs
+  -> SecurityEvent::record(SecurityEventKind::...).dispatch()
+       (caps noisy kinds, then sanitizes metadata recursively: strips password,
+        token, secret, cookie, authorization, credential, api_key, csrf, session,
+        raw_body, body)
   -> RecordSecurityEvent queued job (async insert into security_events)
   -> /security admin DataTable (gated by security.view)
 ```
 
+- `SecurityEventKind` (`src/models/security_event.rs`) is the catalog: it defines each event name, its default severity, and whether it is spike monitored or capped. Severity overrides are cached and invalidated when changed.
+- Recording never fails the request; errors are reported.
+- `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per IP and subject at `SECURITY_SPIKE_THRESHOLD` per `SECURITY_SPIKE_WINDOW_MINUTES`, so a flood cannot fill the table but still trips the alert.
+- Logins are limited to 5 per minute per email and client network (IPv4 address or IPv6 `/64`); a locked-out attempt returns a validation error on the email field.
+- `PasswordChanged` and `EmailChanged` are also heard by `account_notifications.rs`, which queues a notice to the owner (to the old address for an email change).
+
 Scheduled tasks in `src/console/mod.rs`:
-- `detect_security_spikes` (every 5 minutes): counts `auth.login_failed`, `auth.rate_limited`, and `authz.denied` over `SECURITY_SPIKE_WINDOW_MINUTES`. When a count reaches `SECURITY_SPIKE_THRESHOLD`, it deduplicates with `cache::add` per window and queues `SecuritySpikeAlert` to all admins.
-- `prune_security_events` (daily): deletes rows older than `SECURITY_RETENTION_DAYS` (default `90`).
+- `detect_security_spikes` (every 5 minutes): counts each spike-monitored kind (`auth.login_failed`, `auth.rate_limited`, `authz.denied`, `request.throttled`) over `SECURITY_SPIKE_WINDOW_MINUTES`. When a count reaches `SECURITY_SPIKE_THRESHOLD`, it deduplicates with `cache::add` per window and queues `SecuritySpikeAlert` to all admins.
+- `prune_security_events` (daily): deletes rows older than `SECURITY_RETENTION_DAYS` (default `90`) in batches of 1,000.
 
 ### 2. Dev-Only Impersonation
 
@@ -59,7 +73,7 @@ Scheduled tasks in `src/console/mod.rs`:
 
 - **Export** (`GET /users/export`, `GET /posts/export`):
   1. Generate a `uuid7` `export_id` and record `export.requested` **before** checking/building the file.
-  2. Check `users.export` / `posts.export` permission; on failure, record `export.denied` (`reason: "unauthorized"`) and return `403`.
+  2. Check `users.export` / `posts.export` permission; on failure, return `403`, which is recorded once as `authz.denied`.
   3. Apply the same search/filter/sort (and post visibility) rules as the DataTable and count rows against `SECURITY_EXPORT_MAX_ROWS`; if exceeded, record `export.denied` (`reason: "row_limit_exceeded"`) and return `422`.
   4. Never export `password` or `remember_token`; mask user emails by default (`a***@example.com`); prefix spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) with `'`.
   5. Record `export.completed` (metadata only: `export_id`, `table`, `row_count`, `columns`, `filters` — never row data) and stream `Download` with header `X-Export-Id`.
