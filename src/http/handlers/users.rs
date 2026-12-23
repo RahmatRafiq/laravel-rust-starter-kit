@@ -6,12 +6,11 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
-use laravel::validation::ValidRequest;
 use serde::Serialize;
-use serde_json::json;
 
+use crate::events::accounts::{EmailChanged, UserCreated, UserDeleted, UserUpdated};
 use crate::http::table::TableQuery;
-use crate::models::{Role, SecurityEvent, User, UserPolicy};
+use crate::models::{Role, User, UserPolicy};
 
 #[derive(Serialize)]
 struct RoleOption {
@@ -149,7 +148,7 @@ pub async fn store(
     Authenticated(actor): Authenticated<User>,
     passwords: Passwords<User>,
     verification: EmailVerification<User>,
-    form: ValidRequest<StoreUser>,
+    Valid(form): Valid<StoreUser>,
 ) -> laravel::Result<Redirect> {
     let user = create!(User {
         name: &form.name,
@@ -159,21 +158,17 @@ pub async fn store(
     })
     .await?;
 
+    laravel::event::dispatch(UserCreated {
+        actor_id: actor.id,
+        user_id: user.id,
+        name: user.name.clone(),
+        email: user.email.clone(),
+        verified: form.verified,
+    })
+    .await?;
+
     passwords.send_reset_link(&form.email).await?;
     verification.send_link(&user).await?;
-
-    SecurityEvent::record(SecurityEvent::USER_CREATED)
-        .user(&actor)
-        .target_user(&user)
-        .subject(&user.email)
-        .request(form.request())
-        .metadata(json!({
-            "name": &user.name,
-            "email": &user.email,
-            "verified": form.verified,
-        }))
-        .dispatch()
-        .await?;
 
     inertia::flash(
         "toast",
@@ -196,20 +191,51 @@ pub async fn edit(Authenticated(user): Authenticated<User>, target: User) -> lar
 }
 
 pub async fn update(
+    Authenticated(actor): Authenticated<User>,
     mut target: User,
     verification: EmailVerification<User>,
     Valid(form): Valid<UpdateUser>,
 ) -> laravel::Result<Redirect> {
-    let email_changed = form.email != target.email;
+    let old_email = target.email.clone();
+    let email_changed = form.email != old_email;
+    let email_verified_at = target.verified_at_for(&form.email);
+    let changed: Vec<String> = [
+        ("name", form.name != target.name),
+        ("email", email_changed),
+        ("email_verified_at", email_verified_at != target.email_verified_at),
+    ]
+    .into_iter()
+    .filter(|(_, differs)| *differs)
+    .map(|(field, _)| field.to_owned())
+    .collect();
 
     update!(target {
         name: &form.name,
         email: &form.email,
-        email_verified_at: target.verified_at_for(&form.email),
+        email_verified_at: email_verified_at,
     })
     .await?;
 
+    if !changed.is_empty() {
+        laravel::event::dispatch(UserUpdated {
+            actor_id: actor.id,
+            user_id: target.id,
+            email: target.email.clone(),
+            changed,
+        })
+        .await?;
+    }
+
     if email_changed {
+        laravel::event::dispatch(EmailChanged {
+            actor_id: actor.id,
+            user_id: target.id,
+            name: target.name.clone(),
+            old_email,
+            new_email: target.email.clone(),
+        })
+        .await?;
+
         verification.send_link(&target).await?;
     }
 
@@ -218,11 +244,7 @@ pub async fn update(
     Ok(redirect!(index))
 }
 
-pub async fn destroy(
-    Authenticated(user): Authenticated<User>,
-    target: User,
-    request: Request,
-) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, target: User) -> laravel::Result<Redirect> {
     user.authorize(UserPolicy::delete, &target).await?;
 
     let deleted_user_id = target.id;
@@ -231,18 +253,13 @@ pub async fn destroy(
 
     target.delete().await?;
 
-    SecurityEvent::record(SecurityEvent::USER_DELETED)
-        .user(&user)
-        .target_user_id(None)
-        .subject(&deleted_email)
-        .request(&request)
-        .metadata(json!({
-            "deleted_user_id": deleted_user_id,
-            "name": deleted_name,
-            "email": deleted_email,
-        }))
-        .dispatch()
-        .await?;
+    laravel::event::dispatch(UserDeleted {
+        actor_id: user.id,
+        user_id: deleted_user_id,
+        name: deleted_name,
+        email: deleted_email,
+    })
+    .await?;
 
     inertia::flash(
         "toast",

@@ -1,15 +1,17 @@
 use std::collections::BTreeMap;
 
 use laravel::auth::policy;
-use laravel::http::Request;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::rate_limit::{self, Limit};
 use laravel::time::{Dates, Timestamp, ToSpan};
+use laravel::{cache, context};
 use serde_json::{Map, Value, json};
 
+use crate::config::security::Security;
 use crate::jobs::RecordSecurityEvent;
 use crate::models::{Permission, User};
 
-const MAX_USER_AGENT_LEN: usize = 512;
+const SEVERITIES_CACHE_KEY: &str = "security:severities";
 
 const SENSITIVE_KEY_PARTS: &[&str] = &[
     "password",
@@ -54,94 +56,241 @@ pub struct SecurityEventSeverity {
     pub updated_at: Timestamp,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Severity {
+    Info,
+    Warning,
+    High,
+    Critical,
+}
+
+impl Severity {
+    pub const ALL: &'static [Severity] = &[Self::Info, Self::Warning, Self::High, Self::Critical];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Info => "info",
+            Self::Warning => "warning",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Severity> {
+        Self::ALL.iter().copied().find(|severity| severity.as_str() == value)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecurityEventKind {
+    AuthLoginSucceeded,
+    AuthLoginFailed,
+    AuthRateLimited,
+    AuthRegistered,
+    AuthPasswordResetRequested,
+    AuthPasswordReset,
+    AuthzDenied,
+    RoleAssigned,
+    RolePermissionsChanged,
+    UserCreated,
+    UserDeleted,
+    ImpersonationStarted,
+    ImpersonationStopped,
+    ExportRequested,
+    ExportCompleted,
+    ExportDenied,
+    ImportCompleted,
+    SecuritySeverityChanged,
+    AuthPasswordChanged,
+    UserUpdated,
+    UserEmailChanged,
+    UserAccountDeleted,
+    RoleDeleted,
+    PermissionCreated,
+    RequestThrottled,
+}
+
+impl SecurityEventKind {
+    pub const ALL: &'static [SecurityEventKind] = &[
+        Self::AuthLoginSucceeded,
+        Self::AuthLoginFailed,
+        Self::AuthRateLimited,
+        Self::AuthRegistered,
+        Self::AuthPasswordResetRequested,
+        Self::AuthPasswordReset,
+        Self::AuthzDenied,
+        Self::RoleAssigned,
+        Self::RolePermissionsChanged,
+        Self::UserCreated,
+        Self::UserDeleted,
+        Self::ImpersonationStarted,
+        Self::ImpersonationStopped,
+        Self::ExportRequested,
+        Self::ExportCompleted,
+        Self::ExportDenied,
+        Self::ImportCompleted,
+        Self::SecuritySeverityChanged,
+        Self::AuthPasswordChanged,
+        Self::UserUpdated,
+        Self::UserEmailChanged,
+        Self::UserAccountDeleted,
+        Self::RoleDeleted,
+        Self::PermissionCreated,
+        Self::RequestThrottled,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::AuthLoginSucceeded => "auth.login_success",
+            Self::AuthLoginFailed => "auth.login_failed",
+            Self::AuthRateLimited => "auth.rate_limited",
+            Self::AuthRegistered => "auth.registered",
+            Self::AuthPasswordResetRequested => "auth.password_reset_requested",
+            Self::AuthPasswordReset => "auth.password_reset",
+            Self::AuthzDenied => "authz.denied",
+            Self::RoleAssigned => "role.assigned",
+            Self::RolePermissionsChanged => "role.permissions_changed",
+            Self::UserCreated => "user.created",
+            Self::UserDeleted => "user.deleted",
+            Self::ImpersonationStarted => "impersonation.started",
+            Self::ImpersonationStopped => "impersonation.stopped",
+            Self::ExportRequested => "export.requested",
+            Self::ExportCompleted => "export.completed",
+            Self::ExportDenied => "export.denied",
+            Self::ImportCompleted => "import.completed",
+            Self::SecuritySeverityChanged => "security.severity_changed",
+            Self::AuthPasswordChanged => "auth.password_changed",
+            Self::UserUpdated => "user.updated",
+            Self::UserEmailChanged => "user.email_changed",
+            Self::UserAccountDeleted => "user.account_deleted",
+            Self::RoleDeleted => "role.deleted",
+            Self::PermissionCreated => "permission.created",
+            Self::RequestThrottled => "request.throttled",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<SecurityEventKind> {
+        Self::ALL.iter().copied().find(|kind| kind.as_str() == name)
+    }
+
+    pub fn default_severity(self) -> Severity {
+        match self {
+            Self::RolePermissionsChanged => Severity::Critical,
+            Self::AuthzDenied
+            | Self::AuthRateLimited
+            | Self::ExportDenied
+            | Self::SecuritySeverityChanged
+            | Self::RoleDeleted => Severity::High,
+            Self::AuthLoginFailed
+            | Self::AuthPasswordReset
+            | Self::RoleAssigned
+            | Self::UserDeleted
+            | Self::ImpersonationStarted
+            | Self::AuthPasswordChanged
+            | Self::UserEmailChanged
+            | Self::UserAccountDeleted
+            | Self::PermissionCreated
+            | Self::RequestThrottled => Severity::Warning,
+            Self::AuthLoginSucceeded
+            | Self::AuthRegistered
+            | Self::AuthPasswordResetRequested
+            | Self::UserCreated
+            | Self::ImpersonationStopped
+            | Self::ExportRequested
+            | Self::ExportCompleted
+            | Self::ImportCompleted
+            | Self::UserUpdated => Severity::Info,
+        }
+    }
+
+    pub fn spike_monitored(self) -> bool {
+        match self {
+            Self::AuthLoginFailed | Self::AuthRateLimited | Self::AuthzDenied | Self::RequestThrottled => true,
+            Self::AuthLoginSucceeded
+            | Self::AuthRegistered
+            | Self::AuthPasswordResetRequested
+            | Self::AuthPasswordReset
+            | Self::RoleAssigned
+            | Self::RolePermissionsChanged
+            | Self::UserCreated
+            | Self::UserDeleted
+            | Self::ImpersonationStarted
+            | Self::ImpersonationStopped
+            | Self::ExportRequested
+            | Self::ExportCompleted
+            | Self::ExportDenied
+            | Self::ImportCompleted
+            | Self::SecuritySeverityChanged
+            | Self::AuthPasswordChanged
+            | Self::UserUpdated
+            | Self::UserEmailChanged
+            | Self::UserAccountDeleted
+            | Self::RoleDeleted
+            | Self::PermissionCreated => false,
+        }
+    }
+
+    pub fn capped(self) -> bool {
+        match self {
+            Self::AuthRateLimited | Self::AuthzDenied | Self::RequestThrottled => true,
+            Self::AuthLoginSucceeded
+            | Self::AuthLoginFailed
+            | Self::AuthRegistered
+            | Self::AuthPasswordResetRequested
+            | Self::AuthPasswordReset
+            | Self::RoleAssigned
+            | Self::RolePermissionsChanged
+            | Self::UserCreated
+            | Self::UserDeleted
+            | Self::ImpersonationStarted
+            | Self::ImpersonationStopped
+            | Self::ExportRequested
+            | Self::ExportCompleted
+            | Self::ExportDenied
+            | Self::ImportCompleted
+            | Self::SecuritySeverityChanged
+            | Self::AuthPasswordChanged
+            | Self::UserUpdated
+            | Self::UserEmailChanged
+            | Self::UserAccountDeleted
+            | Self::RoleDeleted
+            | Self::PermissionCreated => false,
+        }
+    }
+}
+
 impl SecurityEvent {
-    pub const AUTH_LOGIN_SUCCESS: &str = "auth.login_success";
-    pub const AUTH_LOGIN_FAILED: &str = "auth.login_failed";
-    pub const AUTH_RATE_LIMITED: &str = "auth.rate_limited";
-    pub const AUTHZ_DENIED: &str = "authz.denied";
-    pub const ROLE_ASSIGNED: &str = "role.assigned";
-    pub const ROLE_PERMISSIONS_CHANGED: &str = "role.permissions_changed";
-    pub const USER_CREATED: &str = "user.created";
-    pub const USER_DELETED: &str = "user.deleted";
-    pub const IMPERSONATION_STARTED: &str = "impersonation.started";
-    pub const IMPERSONATION_STOPPED: &str = "impersonation.stopped";
-    pub const EXPORT_REQUESTED: &str = "export.requested";
-    pub const EXPORT_COMPLETED: &str = "export.completed";
-    pub const EXPORT_DENIED: &str = "export.denied";
-    pub const IMPORT_COMPLETED: &str = "import.completed";
-    pub const SECURITY_SEVERITY_CHANGED: &str = "security.severity_changed";
+    pub const IP_CONTEXT_KEY: &str = "security.ip";
+    pub const IP_NETWORK_CONTEXT_KEY: &str = "security.ip_network";
+    pub const USER_AGENT_CONTEXT_KEY: &str = "security.user_agent";
 
-    pub const SEVERITY_INFO: &str = "info";
-    pub const SEVERITY_WARNING: &str = "warning";
-    pub const SEVERITY_HIGH: &str = "high";
-    pub const SEVERITY_CRITICAL: &str = "critical";
-
-    pub const SEVERITIES: &[&str] = &[
-        Self::SEVERITY_INFO,
-        Self::SEVERITY_WARNING,
-        Self::SEVERITY_HIGH,
-        Self::SEVERITY_CRITICAL,
-    ];
-
-    pub const KNOWN_EVENTS: &[&str] = &[
-        Self::AUTH_LOGIN_SUCCESS,
-        Self::AUTH_LOGIN_FAILED,
-        Self::AUTH_RATE_LIMITED,
-        Self::AUTHZ_DENIED,
-        Self::ROLE_ASSIGNED,
-        Self::ROLE_PERMISSIONS_CHANGED,
-        Self::USER_CREATED,
-        Self::USER_DELETED,
-        Self::IMPERSONATION_STARTED,
-        Self::IMPERSONATION_STOPPED,
-        Self::EXPORT_REQUESTED,
-        Self::EXPORT_COMPLETED,
-        Self::EXPORT_DENIED,
-        Self::IMPORT_COMPLETED,
-        Self::SECURITY_SEVERITY_CHANGED,
-    ];
-
-    pub const SPIKE_MONITORED_EVENTS: &[&str] = &[Self::AUTH_LOGIN_FAILED, Self::AUTH_RATE_LIMITED, Self::AUTHZ_DENIED];
-
-    pub fn is_valid_severity(severity: &str) -> bool {
-        Self::SEVERITIES.contains(&severity)
-    }
-
-    pub fn is_known_event(event: &str) -> bool {
-        Self::KNOWN_EVENTS.contains(&event)
-    }
-
-    pub fn default_severity(event: &str) -> &'static str {
-        match event {
-            Self::ROLE_PERMISSIONS_CHANGED => Self::SEVERITY_CRITICAL,
-            Self::AUTHZ_DENIED | Self::AUTH_RATE_LIMITED | Self::EXPORT_DENIED | Self::SECURITY_SEVERITY_CHANGED => {
-                Self::SEVERITY_HIGH
-            }
-            Self::AUTH_LOGIN_FAILED | Self::ROLE_ASSIGNED | Self::USER_DELETED | Self::IMPERSONATION_STARTED => {
-                Self::SEVERITY_WARNING
-            }
-            _ => Self::SEVERITY_INFO,
-        }
-    }
-
-    pub async fn resolve_severity(event: &str) -> laravel::Result<String> {
-        if let Some(override_row) = SecurityEventSeverity::first_where(SecurityEventSeverity::event.eq(event)).await?
-            && Self::is_valid_severity(&override_row.severity)
-        {
-            return Ok(override_row.severity);
-        }
-
-        Ok(Self::default_severity(event).to_owned())
+    pub async fn resolve_severity(kind: SecurityEventKind) -> laravel::Result<Severity> {
+        Ok(Self::effective_severities()
+            .await?
+            .get(kind.as_str())
+            .and_then(|severity| Severity::parse(severity))
+            .unwrap_or_else(|| kind.default_severity()))
     }
 
     pub async fn effective_severities() -> laravel::Result<BTreeMap<String, String>> {
-        let mut map: BTreeMap<String, String> = Self::KNOWN_EVENTS
+        match cache::remember(SEVERITIES_CACHE_KEY, 1.hours(), Self::load_severities).await {
+            Ok(map) => Ok(map),
+            // A broken cache must not cost an audit row its severity, or the row itself.
+            Err(error) => {
+                laravel::report(error);
+                Self::load_severities().await
+            }
+        }
+    }
+
+    pub(crate) async fn load_severities() -> laravel::Result<BTreeMap<String, String>> {
+        let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
             .iter()
-            .map(|&event| (event.to_owned(), Self::default_severity(event).to_owned()))
+            .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
             .collect();
 
         for row in SecurityEventSeverity::query().get().await? {
-            if Self::is_valid_severity(&row.severity) {
+            if Severity::parse(&row.severity).is_some() {
                 map.insert(row.event, row.severity);
             }
         }
@@ -149,15 +298,19 @@ impl SecurityEvent {
         Ok(map)
     }
 
-    pub fn record(event: impl Into<String>) -> SecurityEventRecorder {
+    pub async fn forget_severities() -> laravel::Result<()> {
+        cache::forget(SEVERITIES_CACHE_KEY).await?;
+
+        Ok(())
+    }
+
+    pub fn record(kind: SecurityEventKind) -> SecurityEventRecorder {
         SecurityEventRecorder {
-            event: event.into(),
+            kind,
             severity: None,
             user_id: None,
             target_user_id: None,
             subject: None,
-            ip: None,
-            user_agent: None,
             metadata: json!({}),
         }
     }
@@ -165,27 +318,41 @@ impl SecurityEvent {
     pub async fn prune(retention_days: i64) -> laravel::Result<u64> {
         let cutoff = laravel::now().minus(retention_days.days());
 
-        SecurityEvent::query()
-            .filter(SecurityEvent::created_at.lt(cutoff))
-            .delete()
-            .await
+        let mut deleted = 0;
+
+        // Short deletes keep a large backlog from holding one long lock while events are still being written.
+        loop {
+            let ids = SecurityEvent::query()
+                .filter(SecurityEvent::created_at.lt(&cutoff))
+                .order_by(SecurityEvent::id)
+                .limit(1_000)
+                .pluck(SecurityEvent::id)
+                .await?;
+
+            if ids.is_empty() {
+                return Ok(deleted);
+            }
+
+            deleted += SecurityEvent::query()
+                .filter(SecurityEvent::id.is_in(&ids))
+                .delete()
+                .await?;
+        }
     }
 }
 
 pub struct SecurityEventRecorder {
-    event: String,
+    kind: SecurityEventKind,
     severity: Option<String>,
     user_id: Option<u64>,
     target_user_id: Option<u64>,
     subject: Option<String>,
-    ip: Option<String>,
-    user_agent: Option<String>,
     metadata: Value,
 }
 
 impl SecurityEventRecorder {
-    pub fn severity(mut self, severity: impl Into<String>) -> Self {
-        self.severity = Some(severity.into());
+    pub fn severity(mut self, severity: Severity) -> Self {
+        self.severity = Some(severity.as_str().to_owned());
         self
     }
 
@@ -214,45 +381,60 @@ impl SecurityEventRecorder {
         self
     }
 
-    pub fn ip(mut self, ip: impl Into<String>) -> Self {
-        self.ip = Some(ip.into());
-        self
-    }
-
-    pub fn user_agent(mut self, user_agent: Option<String>) -> Self {
-        self.user_agent = user_agent;
-        self
-    }
-
-    pub fn request(mut self, request: &Request) -> Self {
-        self.ip = Some(request.ip().to_string());
-        self.user_agent = request.header("user-agent").map(str::to_owned);
-        self
-    }
-
     pub fn metadata(mut self, metadata: Value) -> Self {
         self.metadata = metadata;
         self
     }
 
-    pub async fn dispatch(self) -> laravel::Result<()> {
-        let user_agent = self.user_agent.map(|value| truncate_chars(&value, MAX_USER_AGENT_LEN));
+    pub async fn dispatch(self) {
+        let ip = context::get_hidden::<String>(SecurityEvent::IP_CONTEXT_KEY);
+        let user_agent = context::get_hidden::<String>(SecurityEvent::USER_AGENT_CONTEXT_KEY);
 
-        RecordSecurityEvent {
-            event: self.event,
+        if self.kind.capped() && self.over_cap().await {
+            return;
+        }
+
+        let job = RecordSecurityEvent {
+            event: self.kind.as_str().to_owned(),
             severity: self.severity,
             user_id: self.user_id,
             target_user_id: self.target_user_id,
             subject: self.subject,
-            ip: self.ip,
+            ip,
             user_agent,
             metadata: sanitize_metadata(self.metadata),
             created_at: laravel::now().timestamp(),
-        }
-        .dispatch()
-        .await?;
+        };
 
-        Ok(())
+        if let Err(error) = job.dispatch().await {
+            laravel::report(error);
+        }
+    }
+
+    // Capping at the spike threshold bounds repeats per client network and subject while the spike alert still trips.
+    async fn over_cap(&self) -> bool {
+        let network = context::get_hidden::<String>(SecurityEvent::IP_NETWORK_CONTEXT_KEY);
+        let (threshold, window_minutes) = {
+            let config = laravel::config();
+            let security = config.section::<Security>();
+            (security.spike_threshold, security.spike_window_minutes)
+        };
+        let key = format!(
+            "security:cap:{}:{}:{}",
+            self.kind.as_str(),
+            network.as_deref().unwrap_or("-"),
+            self.subject.as_deref().unwrap_or("-")
+        );
+        let limit = Limit::per(threshold.max(1) as u32, window_minutes.max(1).minutes());
+
+        match rate_limit::attempt(&key, limit).await {
+            Ok(outcome) => outcome.is_err(),
+            // A broken limiter must not lose audit data.
+            Err(error) => {
+                laravel::report(error);
+                false
+            }
+        }
     }
 }
 
@@ -284,10 +466,6 @@ fn is_sensitive_key(key: &str) -> bool {
     lower == "body" || SENSITIVE_KEY_PARTS.iter().any(|part| lower.contains(part))
 }
 
-fn truncate_chars(value: &str, max_chars: usize) -> String {
-    value.chars().take(max_chars).collect()
-}
-
 pub struct SecurityEventPolicy;
 
 #[policy]
@@ -307,8 +485,8 @@ pub struct SecurityEventFactory;
 impl SecurityEventFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<SecurityEvent> {
         create!(SecurityEvent {
-            event: SecurityEvent::AUTH_LOGIN_SUCCESS,
-            severity: SecurityEvent::SEVERITY_INFO,
+            event: SecurityEventKind::AuthLoginSucceeded.as_str(),
+            severity: Severity::Info.as_str(),
             user_id: None::<u64>,
             target_user_id: None::<u64>,
             subject: None::<String>,

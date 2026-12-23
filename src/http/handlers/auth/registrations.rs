@@ -1,3 +1,4 @@
+use laravel::auth::events::Registered;
 use laravel::auth::{Auth, EmailVerification};
 use laravel::hash::Password;
 use laravel::inertia::{self, Page};
@@ -34,6 +35,8 @@ pub async fn store(
         password: &form.password,
     })
     .await?;
+
+    laravel::event::dispatch(Registered { user: user.clone() }).await?;
 
     auth.login(&user).await?;
     verification.send_link(&user).await?;

@@ -3,14 +3,14 @@ use laravel::model::create;
 use laravel::time::{Dates, ToSpan};
 use serde_json::{Value, json};
 
-use crate::models::{SecurityEvent, User};
+use crate::models::{SecurityEvent, SecurityEventKind, User};
 
 const BROWSER: &str =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const SCANNER: &str = "python-requests/2.32";
 
 struct Sample<'a> {
-    event: &'static str,
+    event: SecurityEventKind,
     actor: Option<&'a User>,
     target: Option<&'a User>,
     subject: Option<String>,
@@ -41,7 +41,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
 
     let mut samples = vec![
         Sample {
-            event: SecurityEvent::SECURITY_SEVERITY_CHANGED,
+            event: SecurityEventKind::SecuritySeverityChanged,
             actor: Some(admin),
             target: None,
             subject: Some("security_event_severities".to_owned()),
@@ -52,7 +52,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
         },
         login_success(admin, "203.0.113.10", 2),
         Sample {
-            event: SecurityEvent::EXPORT_REQUESTED,
+            event: SecurityEventKind::ExportRequested,
             actor: Some(admin),
             target: None,
             subject: Some("users".to_owned()),
@@ -62,7 +62,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({ "export_id": "demo-export-1", "table": "users", "filters": {} }),
         },
         Sample {
-            event: SecurityEvent::EXPORT_COMPLETED,
+            event: SecurityEventKind::ExportCompleted,
             actor: Some(admin),
             target: None,
             subject: Some("users".to_owned()),
@@ -79,7 +79,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
         },
         login_success(member, "203.0.113.24", 5),
         Sample {
-            event: SecurityEvent::AUTH_RATE_LIMITED,
+            event: SecurityEventKind::AuthRateLimited,
             actor: None,
             target: None,
             subject: Some("admin@example.com".to_owned()),
@@ -89,7 +89,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({ "email": "admin@example.com" }),
         },
         Sample {
-            event: SecurityEvent::EXPORT_DENIED,
+            event: SecurityEventKind::ExportDenied,
             actor: Some(member),
             target: None,
             subject: Some("users".to_owned()),
@@ -99,7 +99,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({ "table": "users", "reason": "Forbidden" }),
         },
         Sample {
-            event: SecurityEvent::IMPERSONATION_STARTED,
+            event: SecurityEventKind::ImpersonationStarted,
             actor: Some(admin),
             target: Some(member),
             subject: Some(member.email.clone()),
@@ -109,7 +109,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({}),
         },
         Sample {
-            event: SecurityEvent::IMPERSONATION_STOPPED,
+            event: SecurityEventKind::ImpersonationStopped,
             actor: Some(admin),
             target: Some(member),
             subject: Some(member.email.clone()),
@@ -119,7 +119,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({}),
         },
         Sample {
-            event: SecurityEvent::IMPORT_COMPLETED,
+            event: SecurityEventKind::ImportCompleted,
             actor: Some(admin),
             target: None,
             subject: Some("posts".to_owned()),
@@ -129,7 +129,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({ "table": "posts", "total_rows": 12, "imported_count": 10, "failed_count": 2 }),
         },
         Sample {
-            event: SecurityEvent::ROLE_ASSIGNED,
+            event: SecurityEventKind::RoleAssigned,
             actor: Some(admin),
             target: Some(member),
             subject: Some(member.email.clone()),
@@ -139,7 +139,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             metadata: json!({ "previous_roles": [], "roles": ["member"] }),
         },
         Sample {
-            event: SecurityEvent::ROLE_PERMISSIONS_CHANGED,
+            event: SecurityEventKind::RolePermissionsChanged,
             actor: Some(admin),
             target: None,
             subject: Some("editor".to_owned()),
@@ -152,7 +152,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             }),
         },
         Sample {
-            event: SecurityEvent::USER_CREATED,
+            event: SecurityEventKind::UserCreated,
             actor: Some(admin),
             target: Some(member),
             subject: Some(member.email.clone()),
@@ -165,7 +165,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
 
     for (route, hours_ago) in [("GET /security", 8), ("GET /roles", 30), ("GET /users/export", 50)] {
         samples.push(Sample {
-            event: SecurityEvent::AUTHZ_DENIED,
+            event: SecurityEventKind::AuthzDenied,
             actor: Some(member),
             target: None,
             subject: Some(route.to_owned()),
@@ -178,7 +178,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
 
     for attempt in 0..5 {
         samples.push(Sample {
-            event: SecurityEvent::AUTH_LOGIN_FAILED,
+            event: SecurityEventKind::AuthLoginFailed,
             actor: None,
             target: None,
             subject: Some("admin@example.com".to_owned()),
@@ -199,8 +199,8 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
 
     for sample in samples {
         create!(SecurityEvent {
-            event: sample.event,
-            severity: SecurityEvent::default_severity(sample.event),
+            event: sample.event.as_str(),
+            severity: sample.event.default_severity().as_str(),
             user_id: sample.actor.map(|user| user.id),
             target_user_id: sample.target.map(|user| user.id),
             subject: sample.subject,
@@ -217,7 +217,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
 
 fn login_success<'a>(user: &'a User, ip: &'static str, hours_ago: i64) -> Sample<'a> {
     Sample {
-        event: SecurityEvent::AUTH_LOGIN_SUCCESS,
+        event: SecurityEventKind::AuthLoginSucceeded,
         actor: Some(user),
         target: None,
         subject: Some(user.email.clone()),
