@@ -4,12 +4,17 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::security::Security;
+use crate::events::data_transfer::{ExportCompleted, ExportDenied, ExportRequested};
 use crate::http::handlers::posts::{PostFilters, PostView};
 use crate::http::table::TableQuery;
-use crate::models::{Category, Post, PostPolicy, SecurityEvent, SecurityEventKind, User};
+use crate::models::{Category, Post, PostPolicy, User};
 use crate::support::csv;
 
 const COLUMNS: &[&str] = &["id", "title", "category", "author", "status", "created_at"];
+
+fn columns() -> Vec<String> {
+    COLUMNS.iter().map(|column| (*column).to_owned()).collect()
+}
 
 pub async fn index(
     Authenticated(user): Authenticated<User>,
@@ -24,34 +29,17 @@ pub async fn index(
         "direction": table.direction,
     });
 
-    SecurityEvent::record(SecurityEventKind::ExportRequested)
-        .user(&user)
-        .subject("posts")
-        .metadata(json!({
-            "export_id": &export_id,
-            "table": "posts",
-            "row_count": 0,
-            "columns": COLUMNS,
-            "filters": &filter_summary,
-        }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(ExportRequested {
+        actor_id: user.id,
+        table: "posts".to_owned(),
+        export_id: export_id.clone(),
+        columns: columns(),
+        filters: filter_summary.clone(),
+        row_count: 0,
+    })
+    .await?;
 
     if !user.can(PostPolicy::export, ()).await? {
-        SecurityEvent::record(SecurityEventKind::ExportDenied)
-            .user(&user)
-            .subject("posts")
-            .metadata(json!({
-                "export_id": &export_id,
-                "table": "posts",
-                "row_count": 0,
-                "columns": COLUMNS,
-                "filters": &filter_summary,
-                "reason": "unauthorized",
-            }))
-            .dispatch()
-            .await;
-
         laravel::abort!(403, "You are not authorized to export posts.");
     }
 
@@ -82,20 +70,16 @@ pub async fn index(
     };
 
     if row_count > max_rows {
-        SecurityEvent::record(SecurityEventKind::ExportDenied)
-            .user(&user)
-            .subject("posts")
-            .metadata(json!({
-                "export_id": &export_id,
-                "table": "posts",
-                "row_count": row_count,
-                "columns": COLUMNS,
-                "filters": &filter_summary,
-                "reason": "row_limit_exceeded",
-                "max_rows": max_rows,
-            }))
-            .dispatch()
-            .await;
+        laravel::event::dispatch(ExportDenied {
+            actor_id: user.id,
+            table: "posts".to_owned(),
+            export_id: export_id.clone(),
+            columns: columns(),
+            filters: filter_summary.clone(),
+            row_count,
+            max_rows,
+        })
+        .await?;
 
         laravel::abort!(
             422,
@@ -139,18 +123,15 @@ pub async fn index(
 
     let content = csv::write_csv(COLUMNS, &rows);
 
-    SecurityEvent::record(SecurityEventKind::ExportCompleted)
-        .user(&user)
-        .subject("posts")
-        .metadata(json!({
-            "export_id": &export_id,
-            "table": "posts",
-            "row_count": rows.len(),
-            "columns": COLUMNS,
-            "filters": &filter_summary,
-        }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(ExportCompleted {
+        actor_id: user.id,
+        table: "posts".to_owned(),
+        export_id: export_id.clone(),
+        columns: columns(),
+        filters: filter_summary,
+        row_count: rows.len() as u64,
+    })
+    .await?;
 
     Ok(Download::new("posts-export.csv", content).with_header("x-export-id", export_id))
 }

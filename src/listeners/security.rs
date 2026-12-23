@@ -4,8 +4,13 @@ use laravel::auth::events::{LoginFailed, LoginThrottled, PasswordReset, Register
 use laravel::event::{Event, listener};
 use serde_json::json;
 
+use crate::events::access::{RolePermissionsChanged, SeverityRulesChanged};
+use crate::events::accounts::{ImpersonationStarted, ImpersonationStopped, RolesAssigned, UserCreated, UserDeleted};
 use crate::events::auth::{LoginSucceeded, PasswordResetRequested};
+use crate::events::data_transfer::{ExportCompleted, ExportDenied, ExportRequested, ImportCompleted};
 use crate::models::{SecurityEvent, SecurityEventKind, User};
+
+// Authentication
 
 #[listener]
 pub async fn record_login_succeeded(event: Event<LoginSucceeded>) {
@@ -61,6 +66,185 @@ pub async fn record_password_reset(event: Event<PasswordReset<User>>) {
     SecurityEvent::record(SecurityEventKind::AuthPasswordReset)
         .user(&event.user)
         .subject(&event.user.email)
+        .dispatch()
+        .await;
+}
+
+// Accounts
+
+#[listener]
+pub async fn record_user_created(event: Event<UserCreated>) {
+    SecurityEvent::record(SecurityEventKind::UserCreated)
+        .user_id(Some(event.actor_id))
+        .target_user_id(Some(event.user_id))
+        .subject(&event.email)
+        .metadata(json!({
+            "name": &event.name,
+            "email": &event.email,
+            "verified": event.verified,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_user_deleted(event: Event<UserDeleted>) {
+    SecurityEvent::record(SecurityEventKind::UserDeleted)
+        .user_id(Some(event.actor_id))
+        .subject(&event.email)
+        .metadata(json!({
+            "deleted_user_id": event.user_id,
+            "name": &event.name,
+            "email": &event.email,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_roles_assigned(event: Event<RolesAssigned>) {
+    SecurityEvent::record(SecurityEventKind::RoleAssigned)
+        .user_id(Some(event.actor_id))
+        .target_user_id(Some(event.user_id))
+        .subject(&event.email)
+        .metadata(json!({
+            "previous_roles": &event.previous,
+            "roles": &event.roles,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_impersonation_started(event: Event<ImpersonationStarted>) {
+    SecurityEvent::record(SecurityEventKind::ImpersonationStarted)
+        .user_id(Some(event.impersonator_id))
+        .target_user_id(Some(event.target_id))
+        .subject(&event.target_email)
+        .metadata(json!({
+            "impersonator_email": &event.impersonator_email,
+            "target_email": &event.target_email,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_impersonation_stopped(event: Event<ImpersonationStopped>) {
+    let metadata = match event.reason.as_deref() {
+        None => json!({
+            "impersonator_email": &event.impersonator_email,
+            "target_email": &event.target_email,
+        }),
+        Some("logout") => json!({ "reason": "logout" }),
+        Some(reason) => json!({ "reason": reason, "target_email": &event.target_email }),
+    };
+
+    SecurityEvent::record(SecurityEventKind::ImpersonationStopped)
+        .user_id(event.impersonator_id)
+        .target_user_id(event.target_id)
+        .subject(event.target_email.as_deref().unwrap_or("logout"))
+        .metadata(metadata)
+        .dispatch()
+        .await;
+}
+
+// Access control
+
+#[listener]
+pub async fn record_role_permissions_changed(event: Event<RolePermissionsChanged>) {
+    SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
+        .user_id(Some(event.actor_id))
+        .subject(&event.role)
+        .metadata(json!({
+            "role_id": event.role_id,
+            "role": &event.role,
+            "previous_permissions": &event.previous,
+            "permissions": &event.permissions,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_severity_rules_changed(event: Event<SeverityRulesChanged>) {
+    let metadata = if event.reset_to_defaults {
+        json!({ "reset_to_defaults": true, "changes": &event.changes })
+    } else {
+        json!({ "changes": &event.changes })
+    };
+
+    SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
+        .user_id(Some(event.actor_id))
+        .subject("security_event_severities")
+        .metadata(metadata)
+        .dispatch()
+        .await;
+}
+
+// Data transfer
+
+#[listener]
+pub async fn record_export_requested(event: Event<ExportRequested>) {
+    SecurityEvent::record(SecurityEventKind::ExportRequested)
+        .user_id(Some(event.actor_id))
+        .subject(&event.table)
+        .metadata(json!({
+            "export_id": &event.export_id,
+            "table": &event.table,
+            "row_count": event.row_count,
+            "columns": &event.columns,
+            "filters": &event.filters,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_export_completed(event: Event<ExportCompleted>) {
+    SecurityEvent::record(SecurityEventKind::ExportCompleted)
+        .user_id(Some(event.actor_id))
+        .subject(&event.table)
+        .metadata(json!({
+            "export_id": &event.export_id,
+            "table": &event.table,
+            "row_count": event.row_count,
+            "columns": &event.columns,
+            "filters": &event.filters,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_export_denied(event: Event<ExportDenied>) {
+    SecurityEvent::record(SecurityEventKind::ExportDenied)
+        .user_id(Some(event.actor_id))
+        .subject(&event.table)
+        .metadata(json!({
+            "export_id": &event.export_id,
+            "table": &event.table,
+            "row_count": event.row_count,
+            "columns": &event.columns,
+            "filters": &event.filters,
+            "reason": "row_limit_exceeded",
+            "max_rows": event.max_rows,
+        }))
+        .dispatch()
+        .await;
+}
+
+#[listener]
+pub async fn record_import_completed(event: Event<ImportCompleted>) {
+    SecurityEvent::record(SecurityEventKind::ImportCompleted)
+        .user_id(Some(event.actor_id))
+        .subject(&event.table)
+        .metadata(json!({
+            "table": &event.table,
+            "total_rows": event.total_rows,
+            "imported_count": event.imported_count,
+            "failed_count": event.failed_count,
+        }))
         .dispatch()
         .await;
 }

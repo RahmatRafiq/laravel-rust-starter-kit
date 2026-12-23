@@ -3,11 +3,11 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
-use serde_json::json;
 
+use crate::events::accounts::ImpersonationStopped;
 use crate::events::auth::LoginSucceeded;
 use crate::http::handlers::{dashboard, impersonations};
-use crate::models::{SecurityEvent, SecurityEventKind, User};
+use crate::models::User;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -45,21 +45,24 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Resu
 
 pub async fn destroy(auth: Auth<User>, inertia: Inertia, request: Request) -> laravel::Result<Redirect> {
     if let Some(impersonator_id) = request.session()?.pull::<u64>(impersonations::SESSION_KEY) {
-        let impersonated: Option<User> = request.user().await?;
-        let actor_exists = User::find(impersonator_id).await?.is_some();
+        // Looking up who was involved is only for the audit trail, so it must not stop the logout.
+        let impersonated: Option<User> = request.user().await.unwrap_or_else(|error| {
+            laravel::report(error);
+            None
+        });
+        let impersonator = User::find(impersonator_id).await.unwrap_or_else(|error| {
+            laravel::report(error);
+            None
+        });
 
-        SecurityEvent::record(SecurityEventKind::ImpersonationStopped)
-            .user_id(actor_exists.then_some(impersonator_id))
-            .target_user_id(impersonated.as_ref().map(|user| user.id))
-            .subject(
-                impersonated
-                    .as_ref()
-                    .map(|user| user.email.as_str())
-                    .unwrap_or("logout"),
-            )
-            .metadata(json!({ "reason": "logout" }))
-            .dispatch()
-            .await;
+        laravel::event::dispatch(ImpersonationStopped {
+            impersonator_id: impersonator.as_ref().map(|user| user.id),
+            impersonator_email: impersonator.map(|user| user.email),
+            target_id: impersonated.as_ref().map(|user| user.id),
+            target_email: impersonated.map(|user| user.email),
+            reason: Some("logout".to_owned()),
+        })
+        .await?;
     }
 
     auth.logout().await?;

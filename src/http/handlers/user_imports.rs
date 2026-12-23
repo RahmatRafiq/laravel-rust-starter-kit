@@ -7,10 +7,10 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str;
 use laravel::validation::invalid;
-use serde_json::json;
 
 use crate::config::security::Security;
-use crate::models::{SecurityEvent, SecurityEventKind, User, UserPolicy};
+use crate::events::data_transfer::ImportCompleted;
+use crate::models::{User, UserPolicy};
 use crate::support::csv::{self, ImportReport, ImportRowError};
 
 #[laravel::input]
@@ -132,17 +132,14 @@ pub async fn store(
         errors,
     };
 
-    SecurityEvent::record(SecurityEventKind::ImportCompleted)
-        .user(&actor)
-        .subject("users")
-        .metadata(json!({
-            "table": "users",
-            "total_rows": report.total_rows,
-            "imported_count": report.imported_count,
-            "failed_count": report.failed_count,
-        }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(ImportCompleted {
+        actor_id: actor.id,
+        table: "users".to_owned(),
+        total_rows: report.total_rows,
+        imported_count: report.imported_count,
+        failed_count: report.failed_count,
+    })
+    .await?;
 
     let message = format!(
         "Imported {imported_count} of {total_rows} users ({} failed).",

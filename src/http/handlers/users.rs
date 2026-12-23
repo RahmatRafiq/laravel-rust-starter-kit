@@ -7,10 +7,10 @@ use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
 use serde::Serialize;
-use serde_json::json;
 
+use crate::events::accounts::{UserCreated, UserDeleted};
 use crate::http::table::TableQuery;
-use crate::models::{Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
+use crate::models::{Role, User, UserPolicy};
 
 #[derive(Serialize)]
 struct RoleOption {
@@ -161,17 +161,14 @@ pub async fn store(
     passwords.send_reset_link(&form.email).await?;
     verification.send_link(&user).await?;
 
-    SecurityEvent::record(SecurityEventKind::UserCreated)
-        .user(&actor)
-        .target_user(&user)
-        .subject(&user.email)
-        .metadata(json!({
-            "name": &user.name,
-            "email": &user.email,
-            "verified": form.verified,
-        }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(UserCreated {
+        actor_id: actor.id,
+        user_id: user.id,
+        name: user.name,
+        email: user.email,
+        verified: form.verified,
+    })
+    .await?;
 
     inertia::flash(
         "toast",
@@ -225,17 +222,13 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, target: User) -> 
 
     target.delete().await?;
 
-    SecurityEvent::record(SecurityEventKind::UserDeleted)
-        .user(&user)
-        .target_user_id(None)
-        .subject(&deleted_email)
-        .metadata(json!({
-            "deleted_user_id": deleted_user_id,
-            "name": deleted_name,
-            "email": deleted_email,
-        }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(UserDeleted {
+        actor_id: user.id,
+        user_id: deleted_user_id,
+        name: deleted_name,
+        email: deleted_email,
+    })
+    .await?;
 
     inertia::flash(
         "toast",

@@ -11,7 +11,7 @@ fn small_export_limit_app() -> Application {
 }
 
 #[laravel::test]
-async fn users_without_export_permission_receive_forbidden_and_denied_audit_event(
+async fn users_without_export_permission_receive_forbidden_and_a_requested_audit_event(
     app: Application,
 ) -> laravel::Result<()> {
     let member = User::factory().create().await?;
@@ -26,17 +26,23 @@ async fn users_without_export_permission_receive_forbidden_and_denied_audit_even
         .await?;
     assert_eq!(requested.len(), 2);
 
-    let denied = SecurityEvent::query()
-        .filter(SecurityEvent::event.eq(SecurityEventKind::ExportDenied.as_str()))
-        .order_by(SecurityEvent::id.asc())
-        .get()
-        .await?;
-    assert_eq!(denied.len(), 2);
-    assert_eq!(denied[0].user_id, Some(member.id));
-    assert_eq!(denied[0].metadata["table"], json!("users"));
-    assert_eq!(denied[0].metadata["reason"], json!("unauthorized"));
-    assert_eq!(denied[1].metadata["table"], json!("posts"));
-    assert_eq!(denied[1].metadata["reason"], json!("unauthorized"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn unauthorized_export_is_recorded_once_as_an_authorization_denial(app: Application) -> laravel::Result<()> {
+    let member = User::factory().create().await?;
+
+    app.get("/posts/export").acting_as(&member).await.assert_forbidden();
+
+    let count = async |kind: SecurityEventKind| {
+        SecurityEvent::query()
+            .filter(SecurityEvent::event.eq(kind.as_str()))
+            .count()
+            .await
+    };
+    assert_eq!(count(SecurityEventKind::AuthzDenied).await?, 1);
+    assert_eq!(count(SecurityEventKind::ExportDenied).await?, 0);
 
     Ok(())
 }

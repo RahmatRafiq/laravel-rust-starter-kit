@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::events::access::SeverityRulesChanged;
 use crate::models::{SecurityEvent, SecurityEventKind, SecurityEventPolicy, SecurityEventSeverity, Severity, User};
 
 #[laravel::input]
@@ -105,12 +106,12 @@ pub async fn update(
     }
 
     if !changes.is_empty() {
-        SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
-            .user(&user)
-            .subject("security_event_severities")
-            .metadata(json!({ "changes": changes }))
-            .dispatch()
-            .await;
+        laravel::event::dispatch(SeverityRulesChanged {
+            actor_id: user.id,
+            changes: Value::Array(changes),
+            reset_to_defaults: false,
+        })
+        .await?;
 
         inertia::flash("toast", "Security severity rules updated.")?;
     } else {
@@ -145,15 +146,12 @@ pub async fn destroy(Authenticated(user): Authenticated<User>) -> laravel::Resul
             laravel::report(error);
         }
 
-        SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
-            .user(&user)
-            .subject("security_event_severities")
-            .metadata(json!({
-                "reset_to_defaults": true,
-                "changes": changes,
-            }))
-            .dispatch()
-            .await;
+        laravel::event::dispatch(SeverityRulesChanged {
+            actor_id: user.id,
+            changes: Value::Array(changes),
+            reset_to_defaults: true,
+        })
+        .await?;
 
         inertia::flash("toast", "Security severity rules reset to defaults.")?;
     } else {

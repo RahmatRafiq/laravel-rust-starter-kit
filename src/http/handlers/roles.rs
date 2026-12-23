@@ -4,10 +4,10 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde::Serialize;
-use serde_json::json;
 
+use crate::events::access::RolePermissionsChanged;
 use crate::http::table::TableQuery;
-use crate::models::{Permission, Role, RolePolicy, SecurityEvent, SecurityEventKind, User};
+use crate::models::{Permission, Role, RolePolicy, User};
 
 #[derive(Serialize)]
 struct RoleItem {
@@ -138,6 +138,8 @@ pub async fn store(
         invalid!(permission_ids => GRANT_DENIED);
     }
 
+    let permissions = permission_names(&form.permission_ids).await?;
+
     let role = create!(Role {
         name: &form.name,
         description: form.description.as_deref(),
@@ -147,19 +149,14 @@ pub async fn store(
     if !form.permission_ids.is_empty() {
         role.permissions().sync(&form.permission_ids).await?;
 
-        let next_names = permission_names(&form.permission_ids).await?;
-
-        SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
-            .user(&user)
-            .subject(&role.name)
-            .metadata(json!({
-                "role_id": role.id,
-                "role": &role.name,
-                "previous_permissions": Vec::<String>::new(),
-                "permissions": next_names,
-            }))
-            .dispatch()
-            .await;
+        laravel::event::dispatch(RolePermissionsChanged {
+            actor_id: user.id,
+            role_id: role.id,
+            role: role.name,
+            previous: Vec::new(),
+            permissions,
+        })
+        .await?;
     }
 
     inertia::flash("toast", "Role created.")?;
@@ -199,6 +196,19 @@ pub async fn update(
         invalid!(permission_ids => GRANT_DENIED);
     }
 
+    let mut prev_ids = current;
+    prev_ids.sort_unstable();
+    prev_ids.dedup();
+    let mut next_ids = form.permission_ids.clone();
+    next_ids.sort_unstable();
+    next_ids.dedup();
+    let permissions_changed = prev_ids != next_ids;
+    let next_names = if permissions_changed {
+        permission_names(&next_ids).await?
+    } else {
+        Vec::new()
+    };
+
     update!(role {
         name: &form.name,
         description: form.description.as_deref(),
@@ -207,27 +217,15 @@ pub async fn update(
 
     role.permissions().sync(&form.permission_ids).await?;
 
-    let mut prev_ids = current;
-    prev_ids.sort_unstable();
-    prev_ids.dedup();
-    let mut next_ids = form.permission_ids.clone();
-    next_ids.sort_unstable();
-    next_ids.dedup();
-
-    if prev_ids != next_ids {
-        let next_names = permission_names(&next_ids).await?;
-
-        SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
-            .user(&user)
-            .subject(&role.name)
-            .metadata(json!({
-                "role_id": role.id,
-                "role": &role.name,
-                "previous_permissions": prev_names,
-                "permissions": next_names,
-            }))
-            .dispatch()
-            .await;
+    if permissions_changed {
+        laravel::event::dispatch(RolePermissionsChanged {
+            actor_id: user.id,
+            role_id: role.id,
+            role: role.name.clone(),
+            previous: prev_names,
+            permissions: next_names,
+        })
+        .await?;
     }
 
     inertia::flash("toast", "Role updated.")?;

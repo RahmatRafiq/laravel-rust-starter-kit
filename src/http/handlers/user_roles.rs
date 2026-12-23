@@ -2,9 +2,9 @@ use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::validation::invalid;
-use serde_json::json;
 
-use crate::models::{Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
+use crate::events::accounts::RolesAssigned;
+use crate::models::{Role, User, UserPolicy};
 
 #[laravel::input]
 #[validate(authorize(UserPolicy::manage_roles))]
@@ -36,16 +36,14 @@ pub async fn update(
 
     target.roles().sync(&form.role_ids).await?;
 
-    SecurityEvent::record(SecurityEventKind::RoleAssigned)
-        .user(&user)
-        .target_user(&target)
-        .subject(&target.email)
-        .metadata(json!({
-            "previous_roles": previous_roles,
-            "roles": next_roles,
-        }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(RolesAssigned {
+        actor_id: user.id,
+        user_id: target.id,
+        email: target.email,
+        previous: previous_roles,
+        roles: next_roles,
+    })
+    .await?;
 
     inertia::flash("toast", "User roles updated.")?;
 
