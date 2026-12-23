@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use percent_encoding::percent_decode_str;
-use regex::RegexSet;
+use regex::{RegexSet, bytes};
 
 use crate::models::SecurityEventKind;
 
@@ -53,24 +53,6 @@ const SCANNERS: &[&str] = &[
     "arachni",
     "whatweb",
     "jaeles",
-];
-
-const UPLOAD_MAGIC: &[(&[u8], &str)] = &[
-    (b"MZ", "windows_executable"),
-    (b"\x7fELF", "elf_binary"),
-    (b"#!/", "shebang"),
-];
-
-const UPLOAD_MARKERS: &[(&[u8], &str)] = &[
-    (b"<?php", "php_tag"),
-    (b"<?=", "php_short_echo_tag"),
-    (b"<%@", "server_page_directive"),
-    (b"<script", "script_tag"),
-    (b"eval(", "eval_call"),
-    (b"base64_decode(", "base64_decode_call"),
-    (b"system(", "system_call"),
-    (b"passthru(", "passthru_call"),
-    (b"shell_exec(", "shell_exec_call"),
 ];
 
 static TEMPLATE_INJECTION: LazyLock<RegexSet> = LazyLock::new(|| {
@@ -129,6 +111,27 @@ static XSS: LazyLock<RegexSet> = LazyLock::new(|| {
         r"document\.cookie",
         r"\son(?:error|load)\s*=",
     ])
+});
+
+// ASCII mode, so a word boundary still works beside bytes that are not UTF-8.
+static UPLOAD_MARKERS: LazyLock<Vec<(bytes::Regex, &str)>> = LazyLock::new(|| {
+    [
+        (r"<\?php", "php_tag"),
+        (r"<\?=", "php_short_echo_tag"),
+        (r"<%@", "server_page_directive"),
+        (r"<script", "script_tag"),
+        (r"\beval\s*\(", "eval_call"),
+        (r"\bbase64_decode\s*\(", "base64_decode_call"),
+        (r"\bsystem\s*\(", "system_call"),
+        (r"\bpassthru\s*\(", "passthru_call"),
+        (r"\bshell_exec\s*\(", "shell_exec_call"),
+    ]
+    .into_iter()
+    .map(|(pattern, name)| {
+        let marker = bytes::Regex::new(&format!("(?-u){pattern}")).expect("upload marker patterns are valid");
+        (marker, name)
+    })
+    .collect()
 });
 
 fn patterns(patterns: &[&str]) -> RegexSet {
@@ -267,13 +270,22 @@ pub fn inspect(path: &str, query: Option<&str>, user_agent: Option<&str>, refere
 pub fn inspect_upload(bytes: &[u8]) -> Option<&'static str> {
     let head = bytes[..bytes.len().min(MAX_UPLOAD_SCAN_BYTES)].to_ascii_lowercase();
 
-    if let Some((_, name)) = UPLOAD_MAGIC.iter().find(|(magic, _)| bytes.starts_with(magic)) {
-        return Some(name);
+    // "MZ" alone also starts ordinary text; a real executable header carries NUL bytes.
+    if bytes.starts_with(b"MZ") && head.contains(&0) {
+        return Some("windows_executable");
+    }
+
+    if bytes.starts_with(b"\x7fELF") {
+        return Some("elf_binary");
+    }
+
+    if bytes.starts_with(b"#!/") {
+        return Some("shebang");
     }
 
     UPLOAD_MARKERS
         .iter()
-        .find(|(marker, _)| head.windows(marker.len()).any(|window| window == *marker))
+        .find(|(marker, _)| marker.is_match(&head))
         .map(|(_, name)| *name)
 }
 
@@ -308,6 +320,8 @@ fn normalize(location: Location, value: &str) -> String {
 fn is_probe(path: &str) -> bool {
     let file = path.rsplit('/').next().unwrap_or_default();
 
-    PROBE_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
-        || PROBE_EXTENSIONS.iter().any(|extension| file.ends_with(extension))
+    PROBE_PREFIXES.iter().any(|prefix| {
+        path.strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '.']))
+    }) || PROBE_EXTENSIONS.iter().any(|extension| file.ends_with(extension))
 }

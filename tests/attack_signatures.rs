@@ -149,3 +149,48 @@ async fn uploads_with_code_or_executables_are_detected(_app: Application) -> lar
 
     Ok(())
 }
+
+#[laravel::test]
+async fn probe_prefixes_only_match_at_a_boundary(_app: Application) -> laravel::Result<()> {
+    for path in ["/.env", "/.env.local", "/.git/config", "/wp-admin/x", "/pma", "/pma/"] {
+        assert_eq!(
+            kind_of(path, None, None),
+            Some((Kind::AttackProbe, Location::Path)),
+            "{path}"
+        );
+    }
+
+    for path in [
+        "/pmaterials",
+        "/.github-pages",
+        "/.github",
+        "/adminer-guide",
+        "/actuators",
+    ] {
+        assert_eq!(kind_of(path, None, None), None, "{path}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn upload_markers_ignore_lookalike_text(_app: Application) -> laravel::Result<()> {
+    assert_eq!(inspect_upload(b"MZ Corp,mz@example.com\n"), None);
+    assert_eq!(inspect_upload(b"MZ\0\0"), Some("windows_executable"));
+
+    for benign in ["filesystem(x)", "medieval(x)", "my_shell_exec(x)"] {
+        assert_eq!(inspect_upload(benign.as_bytes()), None, "{benign}");
+    }
+
+    for (payload, name) in [
+        ("system($x)", "system_call"),
+        ("@eval ($x)", "eval_call"),
+        ("x;passthru($x)", "passthru_call"),
+        ("=shell_exec($x)", "shell_exec_call"),
+        ("BASE64_DECODE($x)", "base64_decode_call"),
+    ] {
+        assert_eq!(inspect_upload(payload.as_bytes()), Some(name), "{payload}");
+    }
+
+    Ok(())
+}
