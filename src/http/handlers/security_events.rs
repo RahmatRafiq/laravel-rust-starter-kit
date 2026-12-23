@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticated;
-use laravel::db::col;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan, civil};
@@ -175,7 +174,7 @@ pub async fn index(
                 | SecurityEvent::severity.contains(term)
                 | SecurityEvent::subject.contains(term)
                 | SecurityEvent::ip.contains(term)
-                | col("context->request_id").eq(term)
+                | SecurityEvent::context.path("request_id").eq(term)
                 | SecurityEvent::user.exists_where(User::name.contains(term) | User::email.contains(term))
                 | SecurityEvent::target_user.exists_where(User::name.contains(term) | User::email.contains(term)),
         );
