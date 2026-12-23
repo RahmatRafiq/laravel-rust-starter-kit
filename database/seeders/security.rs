@@ -18,6 +18,46 @@ struct Sample<'a> {
     user_agent: &'static str,
     hours_ago: i64,
     metadata: Value,
+    request: Option<Request<'a>>,
+}
+
+struct Request<'a> {
+    method: &'static str,
+    route: &'static str,
+    impersonator: Option<&'a User>,
+}
+
+impl Request<'_> {
+    /// Same shape the recorder stores, so the event sheet shows complete demo data.
+    fn context(&self) -> Value {
+        let mut context = json!({
+            "request_id": laravel::str::uuid().simple().to_string(),
+            "method": self.method,
+            "route": self.route,
+        });
+
+        if let Some(impersonator) = self.impersonator {
+            context["impersonator"] = json!({ "id": impersonator.id, "email": &impersonator.email });
+        }
+
+        context
+    }
+}
+
+fn http<'a>(method: &'static str, route: &'static str) -> Option<Request<'a>> {
+    Some(Request {
+        method,
+        route,
+        impersonator: None,
+    })
+}
+
+fn impersonated<'a>(method: &'static str, route: &'static str, impersonator: &'a User) -> Option<Request<'a>> {
+    Some(Request {
+        method,
+        route,
+        impersonator: Some(impersonator),
+    })
 }
 
 /// Standalone seeder so tests and `db:seed --seeder=security_events` can create the demo audit trail.
@@ -49,6 +89,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: BROWSER,
             hours_ago: 1,
             metadata: json!({ "changes": [{ "event": "auth.login_failed", "from": "warning", "to": "high" }] }),
+            request: http("PUT", "/security/severities"),
         },
         login_success(admin, "203.0.113.10", 2),
         Sample {
@@ -60,6 +101,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: BROWSER,
             hours_ago: 3,
             metadata: json!({ "export_id": "demo-export-1", "table": "users", "filters": {} }),
+            request: http("GET", "/users/export"),
         },
         Sample {
             event: SecurityEventKind::ExportCompleted,
@@ -76,6 +118,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
                 "columns": ["id", "name", "email", "created_at"],
                 "filters": {},
             }),
+            request: http("GET", "/users/export"),
         },
         login_success(member, "203.0.113.24", 5),
         Sample {
@@ -87,6 +130,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: SCANNER,
             hours_ago: 6,
             metadata: json!({ "email": "admin@example.com" }),
+            request: http("POST", "/login"),
         },
         Sample {
             event: SecurityEventKind::ExportDenied,
@@ -97,6 +141,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: BROWSER,
             hours_ago: 10,
             metadata: json!({ "table": "users", "reason": "Forbidden" }),
+            request: http("GET", "/users/export"),
         },
         Sample {
             event: SecurityEventKind::ImpersonationStarted,
@@ -105,8 +150,20 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             subject: Some(member.email.clone()),
             ip: "203.0.113.10",
             user_agent: BROWSER,
+            hours_ago: 13,
+            metadata: json!({ "impersonator_email": &admin.email, "target_email": &member.email }),
+            request: http("POST", "/users/{user}/impersonate"),
+        },
+        Sample {
+            event: SecurityEventKind::AuthPasswordChanged,
+            actor: Some(member),
+            target: None,
+            subject: Some(member.email.clone()),
+            ip: "203.0.113.10",
+            user_agent: BROWSER,
             hours_ago: 12,
             metadata: json!({}),
+            request: impersonated("PUT", "/settings/password", admin),
         },
         Sample {
             event: SecurityEventKind::ImpersonationStopped,
@@ -115,8 +172,9 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             subject: Some(member.email.clone()),
             ip: "203.0.113.10",
             user_agent: BROWSER,
-            hours_ago: 12,
-            metadata: json!({}),
+            hours_ago: 11,
+            metadata: json!({ "impersonator_email": &admin.email, "target_email": &member.email }),
+            request: impersonated("DELETE", "/impersonation", admin),
         },
         Sample {
             event: SecurityEventKind::ImportCompleted,
@@ -127,6 +185,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: BROWSER,
             hours_ago: 20,
             metadata: json!({ "table": "posts", "total_rows": 12, "imported_count": 10, "failed_count": 2 }),
+            request: http("POST", "/posts/import"),
         },
         Sample {
             event: SecurityEventKind::RoleAssigned,
@@ -137,6 +196,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: BROWSER,
             hours_ago: 26,
             metadata: json!({ "previous_roles": [], "roles": ["member"] }),
+            request: http("PUT", "/users/{user}/roles"),
         },
         Sample {
             event: SecurityEventKind::RolePermissionsChanged,
@@ -150,6 +210,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
                 "previous_permissions": ["roles.view"],
                 "permissions": ["roles.view", "posts.manage"],
             }),
+            request: http("PATCH", "/roles/{role}"),
         },
         Sample {
             event: SecurityEventKind::UserCreated,
@@ -160,19 +221,25 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: BROWSER,
             hours_ago: 72,
             metadata: json!({}),
+            request: http("POST", "/users"),
         },
     ];
 
-    for (route, hours_ago) in [("GET /security", 8), ("GET /roles", 30), ("GET /users/export", 50)] {
+    for (method, route, hours_ago) in [
+        ("GET", "/security", 8),
+        ("GET", "/roles", 30),
+        ("GET", "/users/export", 50),
+    ] {
         samples.push(Sample {
             event: SecurityEventKind::AuthzDenied,
             actor: Some(member),
             target: None,
-            subject: Some(route.to_owned()),
+            subject: Some(format!("{method} {route}")),
             ip: "203.0.113.24",
             user_agent: BROWSER,
             hours_ago,
             metadata: json!({ "reason": "Forbidden" }),
+            request: http(method, route),
         });
     }
 
@@ -186,6 +253,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             user_agent: SCANNER,
             hours_ago: 7 + attempt / 3,
             metadata: json!({ "email": "admin@example.com" }),
+            request: http("POST", "/login"),
         });
     }
 
@@ -207,6 +275,7 @@ pub async fn seed_demo_events(admin: &User, member: &User) -> laravel::Result<()
             ip: Some(sample.ip.to_owned()),
             user_agent: Some(sample.user_agent.to_owned()),
             metadata: sample.metadata,
+            context: sample.request.as_ref().map(Request::context),
             created_at: laravel::now().minus(sample.hours_ago.hours()).timestamp(),
         })
         .await?;
@@ -225,5 +294,6 @@ fn login_success<'a>(user: &'a User, ip: &'static str, hours_ago: i64) -> Sample
         user_agent: BROWSER,
         hours_ago,
         metadata: json!({}),
+        request: http("POST", "/login"),
     }
 }
