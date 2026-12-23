@@ -1578,3 +1578,62 @@ async fn queued_jobs_from_before_the_context_column_still_record(app: Applicatio
 
     Ok(())
 }
+
+#[laravel::test]
+async fn security_index_rows_include_ids_and_context(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let target = create!(User::factory() { name: "Old Name" }).await?;
+
+    let response = app
+        .patch(format!("/users/{}", target.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Fresh Name", "email": target.email }))
+        .await;
+    response.assert_redirect_to("/users");
+
+    app.get(format!("/security?event={}", SecurityEventKind::UserUpdated.as_str()))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("events.data.0.user_id", admin.id)
+        .equals("events.data.0.target_user_id", target.id)
+        .equals("events.data.0.context.request_id", response.header("x-request-id"))
+        .equals("events.data.0.context.method", "PATCH")
+        .equals("events.data.0.context.route", "/users/{user}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn security_search_finds_an_event_by_request_id(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let target = create!(User::factory() { name: "Old Name" }).await?;
+    create!(SecurityEvent::factory() {}).await?;
+
+    let response = app
+        .patch(format!("/users/{}", target.id))
+        .acting_as(&admin)
+        .json(json!({ "name": "Fresh Name", "email": target.email }))
+        .await;
+    response.assert_redirect_to("/users");
+    let request_id = response.header("x-request-id").expect("request id header").to_owned();
+
+    app.get(format!("/security?search={request_id}"))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("events.total", 1)
+        .equals("events.data.0.event", SecurityEventKind::UserUpdated.as_str());
+
+    // Only the whole id matches, not a fragment of it.
+    app.get(format!("/security?search={}", &request_id[..request_id.len() - 1]))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("events.total", 0);
+
+    Ok(())
+}
