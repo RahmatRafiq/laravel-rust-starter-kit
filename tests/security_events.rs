@@ -9,7 +9,7 @@ use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::queue::Queueable;
 use laravel::testing::prelude::*;
-use laravel::{mail, queue};
+use laravel::{context, mail, queue};
 
 #[laravel::test]
 async fn guests_and_regular_users_cannot_view_security_events(app: Application) -> laravel::Result<()> {
@@ -875,8 +875,21 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         (SecurityEventKind::RoleDeleted, "role.deleted"),
         (SecurityEventKind::PermissionCreated, "permission.created"),
         (SecurityEventKind::RequestThrottled, "request.throttled"),
+        (SecurityEventKind::AttackProbe, "attack.probe"),
+        (SecurityEventKind::AttackScan, "attack.scan"),
+        (SecurityEventKind::AttackSqli, "attack.sqli"),
+        (SecurityEventKind::AttackXss, "attack.xss"),
+        (SecurityEventKind::AttackPathTraversal, "attack.path_traversal"),
+        (SecurityEventKind::AttackCommandInjection, "attack.command_injection"),
+        (SecurityEventKind::AttackTemplateInjection, "attack.template_injection"),
+        (SecurityEventKind::AttackScanner, "attack.scanner"),
+        (
+            SecurityEventKind::AttackCredentialStuffing,
+            "attack.credential_stuffing",
+        ),
+        (SecurityEventKind::AttackMaliciousUpload, "attack.malicious_upload"),
     ];
-    assert_eq!(SecurityEventKind::ALL.len(), 25);
+    assert_eq!(SecurityEventKind::ALL.len(), 35);
     assert_eq!(names.len(), SecurityEventKind::ALL.len());
     for (kind, name) in names {
         assert_eq!(kind.as_str(), name);
@@ -885,6 +898,7 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
 
     for &kind in SecurityEventKind::ALL {
         assert_eq!(SecurityEventKind::parse(kind.as_str()), Some(kind));
+        assert_eq!(kind.is_attack(), kind.as_str().starts_with("attack."), "{kind:?}");
         assert_eq!(
             kind.spike_monitored(),
             [
@@ -893,7 +907,8 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
                 SecurityEventKind::AuthzDenied,
                 SecurityEventKind::RequestThrottled,
             ]
-            .contains(&kind),
+            .contains(&kind)
+                || kind.is_attack(),
             "spike monitoring for {kind:?}"
         );
         assert_eq!(
@@ -903,7 +918,8 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
                 SecurityEventKind::AuthzDenied,
                 SecurityEventKind::RequestThrottled,
             ]
-            .contains(&kind),
+            .contains(&kind)
+                || kind.is_attack(),
             "flood cap for {kind:?}"
         );
     }
@@ -929,6 +945,16 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         (SecurityEventKind::RoleDeleted, Severity::High),
         (SecurityEventKind::PermissionCreated, Severity::Warning),
         (SecurityEventKind::RequestThrottled, Severity::Warning),
+        (SecurityEventKind::AttackProbe, Severity::High),
+        (SecurityEventKind::AttackScan, Severity::Warning),
+        (SecurityEventKind::AttackSqli, Severity::High),
+        (SecurityEventKind::AttackXss, Severity::Warning),
+        (SecurityEventKind::AttackPathTraversal, Severity::High),
+        (SecurityEventKind::AttackCommandInjection, Severity::High),
+        (SecurityEventKind::AttackTemplateInjection, Severity::High),
+        (SecurityEventKind::AttackScanner, Severity::Warning),
+        (SecurityEventKind::AttackCredentialStuffing, Severity::High),
+        (SecurityEventKind::AttackMaliciousUpload, Severity::High),
     ] {
         assert_eq!(kind.default_severity(), severity, "default severity for {kind:?}");
     }
@@ -1042,6 +1068,26 @@ async fn capped_events_stop_at_the_spike_threshold_per_window_but_still_alert(ap
     app.travel(16.minutes());
     app.get("/security").acting_as(&user).await.assert_forbidden();
     assert_eq!(denials().count().await?, 6);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_low_spike_threshold)]
+async fn attack_kinds_are_capped_per_network_regardless_of_subject(_app: Application) -> laravel::Result<()> {
+    let probes = || SecurityEvent::query().filter(SecurityEvent::event.eq(SecurityEventKind::AttackProbe.as_str()));
+
+    for (network, expected) in [("203.0.113.9", 3), ("198.51.100.7", 6)] {
+        context::add_hidden(SecurityEvent::IP_NETWORK_CONTEXT_KEY, network);
+
+        for i in 0..30 {
+            SecurityEvent::record(SecurityEventKind::AttackProbe)
+                .subject(format!("/p{i}"))
+                .dispatch()
+                .await;
+        }
+
+        assert_eq!(probes().count().await?, expected);
+    }
 
     Ok(())
 }

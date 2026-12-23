@@ -12,4 +12,12 @@ pub struct Security {
     pub export_max_rows: u64,
     #[env("SECURITY_IMPORT_MAX_ROWS", default = 500)]
     pub import_max_rows: usize,
+    #[env("SECURITY_SCAN_THRESHOLD", default = 20)]
+    pub scan_threshold: u64,
+    #[env("SECURITY_SCAN_WINDOW_MINUTES", default = 5)]
+    pub scan_window_minutes: i64,
+    #[env("SECURITY_STUFFING_THRESHOLD", default = 10)]
+    pub stuffing_threshold: u64,
+    #[env("SECURITY_STUFFING_WINDOW_MINUTES", default = 10)]
+    pub stuffing_window_minutes: i64,
 }
