@@ -794,6 +794,57 @@ async fn database_seeder_populates_demo_security_events_idempotently(app: Applic
 }
 
 #[laravel::test]
+async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::Result<()> {
+    app.seed(seeders::database).await;
+
+    let admin = User::first_where(User::email.eq("admin@example.com"))
+        .await?
+        .expect("demo admin");
+    let events = SecurityEvent::query().get().await?;
+
+    for event in &events {
+        let context = event.context.as_ref().expect("every demo event has a request context");
+        let request_id = context["request_id"].as_str().expect("request id");
+        assert_eq!(request_id.len(), 32);
+        assert!(request_id.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(context["method"].is_string());
+        assert!(context["route"].as_str().is_some_and(|route| route.starts_with('/')));
+    }
+
+    let impersonated: Vec<&SecurityEvent> = events
+        .iter()
+        .filter(|event| {
+            event
+                .context
+                .as_ref()
+                .is_some_and(|context| context.get("impersonator").is_some())
+        })
+        .collect();
+    assert!(
+        !impersonated.is_empty(),
+        "demo data shows an action taken during impersonation"
+    );
+    for event in &impersonated {
+        let context = event.context.as_ref().expect("context");
+        assert_eq!(context["impersonator"]["id"], admin.id);
+        assert_eq!(context["impersonator"]["email"], admin.email.as_str());
+    }
+
+    let started = events
+        .iter()
+        .find(|event| event.event == SecurityEventKind::ImpersonationStarted.as_str())
+        .expect("impersonation.started demo event");
+    assert!(
+        started
+            .context
+            .as_ref()
+            .is_some_and(|context| context.get("impersonator").is_none())
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Application) -> laravel::Result<()> {
     let names = [
         (SecurityEventKind::AuthLoginSucceeded, "auth.login_success"),
