@@ -53,7 +53,8 @@ pub async fn update(
         }
     }
 
-    let current = SecurityEvent::effective_severities().await?;
+    // The cache may lag behind the table, which would log a wrong `from` or miss a change.
+    let current = SecurityEvent::load_severities().await?;
     let mut changes: Vec<Value> = Vec::new();
     let mut to_reset: Vec<String> = Vec::new();
     let mut to_upsert = Vec::new();

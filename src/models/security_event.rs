@@ -261,6 +261,7 @@ impl SecurityEventKind {
 
 impl SecurityEvent {
     pub const IP_CONTEXT_KEY: &str = "security.ip";
+    pub const IP_NETWORK_CONTEXT_KEY: &str = "security.ip_network";
     pub const USER_AGENT_CONTEXT_KEY: &str = "security.user_agent";
 
     pub async fn resolve_severity(kind: SecurityEventKind) -> laravel::Result<Severity> {
@@ -282,7 +283,7 @@ impl SecurityEvent {
         }
     }
 
-    async fn load_severities() -> laravel::Result<BTreeMap<String, String>> {
+    pub(crate) async fn load_severities() -> laravel::Result<BTreeMap<String, String>> {
         let mut map: BTreeMap<String, String> = SecurityEventKind::ALL
             .iter()
             .map(|kind| (kind.as_str().to_owned(), kind.default_severity().as_str().to_owned()))
@@ -350,8 +351,8 @@ pub struct SecurityEventRecorder {
 }
 
 impl SecurityEventRecorder {
-    pub fn severity(mut self, severity: impl Into<String>) -> Self {
-        self.severity = Some(severity.into());
+    pub fn severity(mut self, severity: Severity) -> Self {
+        self.severity = Some(severity.as_str().to_owned());
         self
     }
 
@@ -389,7 +390,7 @@ impl SecurityEventRecorder {
         let ip = context::get_hidden::<String>(SecurityEvent::IP_CONTEXT_KEY);
         let user_agent = context::get_hidden::<String>(SecurityEvent::USER_AGENT_CONTEXT_KEY);
 
-        if self.kind.capped() && self.over_cap(ip.as_deref()).await {
+        if self.kind.capped() && self.over_cap().await {
             return;
         }
 
@@ -410,8 +411,9 @@ impl SecurityEventRecorder {
         }
     }
 
-    // Capping at the spike threshold keeps a flood from filling the table while still tripping the alert.
-    async fn over_cap(&self, ip: Option<&str>) -> bool {
+    // Capping at the spike threshold bounds repeats per client network and subject while the spike alert still trips.
+    async fn over_cap(&self) -> bool {
+        let network = context::get_hidden::<String>(SecurityEvent::IP_NETWORK_CONTEXT_KEY);
         let (threshold, window_minutes) = {
             let config = laravel::config();
             let security = config.section::<Security>();
@@ -420,7 +422,7 @@ impl SecurityEventRecorder {
         let key = format!(
             "security:cap:{}:{}:{}",
             self.kind.as_str(),
-            ip.unwrap_or("-"),
+            network.as_deref().unwrap_or("-"),
             self.subject.as_deref().unwrap_or("-")
         );
         let limit = Limit::per(threshold.max(1) as u32, window_minutes.max(1).minutes());

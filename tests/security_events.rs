@@ -1,6 +1,8 @@
+use std::net::Ipv6Addr;
+
 use app::jobs::RecordSecurityEvent;
 use app::mail::{EmailChangedNotice, PasswordChangedNotice, SecuritySpikeAlert};
-use app::models::{Permission, Role, SecurityEvent, SecurityEventKind, Severity, User};
+use app::models::{Permission, Role, SecurityEvent, SecurityEventKind, SecurityEventSeverity, Severity, User};
 use app::seeders;
 use laravel::auth::ResetPasswordEmail;
 use laravel::http::client::Attachment;
@@ -557,7 +559,7 @@ async fn record_security_event_assigns_default_severity_and_supports_override(
     }
 
     SecurityEvent::record(SecurityEventKind::AuthLoginSucceeded)
-        .severity(Severity::Critical.as_str())
+        .severity(Severity::Critical)
         .subject("vip-login")
         .dispatch()
         .await;
@@ -990,6 +992,32 @@ async fn capped_events_stop_at_the_spike_threshold_per_window_but_still_alert(ap
     Ok(())
 }
 
+#[laravel::test(app = app_with_low_spike_threshold)]
+async fn capped_events_share_a_bucket_across_an_ipv6_client_network(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let denials = || SecurityEvent::query().filter(SecurityEvent::event.eq(SecurityEventKind::AuthzDenied.as_str()));
+
+    for host in 1..=10 {
+        app.get("/security")
+            .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, host))
+            .acting_as(&user)
+            .await
+            .assert_forbidden();
+    }
+
+    assert_eq!(denials().count().await?, 3);
+    assert_eq!(denials().filter(SecurityEvent::ip.eq("2001:db8::1")).count().await?, 1);
+
+    app.get("/security")
+        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, 1))
+        .acting_as(&user)
+        .await
+        .assert_forbidden();
+    assert_eq!(denials().count().await?, 4);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn changed_severity_rules_apply_to_the_next_event(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
@@ -1061,6 +1089,36 @@ async fn resetting_severity_rules_applies_to_the_next_event(app: Application) ->
         .await?;
     assert_eq!(rows[0].severity, Severity::High.as_str());
     assert_eq!(rows[1].severity, Severity::Info.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn severity_changes_are_diffed_against_the_table_not_a_stale_cache(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    SecurityEvent::effective_severities().await?;
+    create!(SecurityEventSeverity {
+        event: SecurityEventKind::ExportRequested.as_str(),
+        severity: Severity::High.as_str(),
+    })
+    .await?;
+
+    app.put("/security/severities")
+        .acting_as(&admin)
+        .json(json!({
+            "rules": [
+                { "event": SecurityEventKind::ExportRequested.as_str(), "severity": Severity::Info.as_str() },
+            ]
+        }))
+        .await
+        .assert_redirect_to("/security");
+
+    let audit =
+        SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::SecuritySeverityChanged.as_str()))
+            .await?
+            .expect("severity change audit event recorded");
+    assert_eq!(audit.metadata["changes"][0]["from"], Severity::High.as_str());
 
     Ok(())
 }
