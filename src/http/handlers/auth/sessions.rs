@@ -74,7 +74,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 }
 
 pub async fn destroy(auth: Auth<User>, inertia: Inertia, request: Request) -> laravel::Result<Redirect> {
-    if let Some(impersonator_id) = request.session()?.pull::<i64>(impersonations::SESSION_KEY) {
+    if let Some(impersonator_id) = request.session()?.pull::<u64>(impersonations::SESSION_KEY) {
         let impersonated: Option<User> = request.user().await?;
         let actor_exists = User::find(impersonator_id).await?.is_some();
 

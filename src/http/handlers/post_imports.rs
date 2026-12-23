@@ -48,7 +48,7 @@ pub async fn store(
         invalid!(file => format!("CSV exceeds the maximum limit of {max_rows} rows."));
     }
 
-    let mut categories: HashMap<String, i64> = Category::query()
+    let mut categories: HashMap<String, u64> = Category::query()
         .get()
         .await?
         .into_iter()

@@ -28,13 +28,13 @@ pub struct PostFilters {
 
 #[derive(Serialize)]
 struct PostAuthor {
-    id: i64,
+    id: u64,
     name: String,
 }
 
 #[derive(Serialize)]
 struct PostCategory {
-    id: i64,
+    id: u64,
     name: String,
 }
 
@@ -48,7 +48,7 @@ struct PostAbilities {
 
 #[derive(Serialize)]
 struct PostRow {
-    id: i64,
+    id: u64,
     title: String,
     body: String,
     published: bool,
@@ -69,10 +69,10 @@ struct PostCounts {
 
 #[derive(Serialize)]
 struct PostFormData {
-    id: i64,
+    id: u64,
     title: String,
     body: String,
-    category_id: Option<i64>,
+    category_id: Option<u64>,
     published: bool,
 }
 
@@ -88,7 +88,7 @@ pub struct StorePost {
     #[validate(required)]
     body: String,
     #[validate(exists(Category::id))]
-    category_id: Option<i64>,
+    category_id: Option<u64>,
     #[serde(default)]
     published: bool,
 }
@@ -101,7 +101,7 @@ pub struct UpdatePost {
     #[validate(required)]
     body: String,
     #[validate(exists(Category::id))]
-    category_id: Option<i64>,
+    category_id: Option<u64>,
     #[serde(default)]
     published: bool,
 }

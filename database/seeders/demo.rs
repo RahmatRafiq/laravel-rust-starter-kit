@@ -43,7 +43,7 @@ pub async fn seed_permissions_and_roles() -> laravel::Result<()> {
 
 /// Creates the demo accounts (password: `password`) and returns `(admin, member)`.
 pub async fn seed_demo_users() -> laravel::Result<(Option<User>, Option<User>)> {
-    let permission_ids: Vec<i64> = Permission::query()
+    let permission_ids: Vec<u64> = Permission::query()
         .get()
         .await?
         .iter()
@@ -67,7 +67,7 @@ pub async fn seed_demo_users() -> laravel::Result<(Option<User>, Option<User>)> 
     }
 
     if let Some(editor_role) = Role::first_where(Role::name.eq("editor")).await? {
-        let editor_permission_ids: Vec<i64> = Permission::query()
+        let editor_permission_ids: Vec<u64> = Permission::query()
             .filter(Permission::name.is_in([Permission::ROLES_VIEW, Permission::POSTS_MANAGE]))
             .get()
             .await?

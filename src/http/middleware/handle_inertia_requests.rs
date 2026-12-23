@@ -18,7 +18,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         let impersonator_id = request
             .session()
             .ok()
-            .and_then(|session| session.get::<i64>(impersonations::SESSION_KEY));
+            .and_then(|session| session.get::<u64>(impersonations::SESSION_KEY));
         let impersonating = match impersonator_id {
             Some(id) => User::find(id).await?.map(|admin| {
                 json!({

@@ -1,11 +1,11 @@
 import { Check, Copy } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { AppearanceToggle } from '@/components/AppearanceToggle';
 import { DOCS_URL, REPO_URL } from '@/lib/constants';
 
 import laravel from '../../images/laravel.svg';
-import sky from '../../images/sky.webp';
+import { RustArtwork } from './artwork';
 
 const CLONE_COMMAND = `git clone ${REPO_URL}.git`;
 
@@ -69,7 +69,6 @@ interface LandingProps {
 export function Landing({ actions, primaryAction, version }: LandingProps) {
     return (
         <div className="relative min-h-screen overflow-hidden bg-background text-muted-foreground">
-            <Terrain />
             <div
                 aria-hidden
                 className="pointer-events-none absolute inset-0 opacity-[0.06] dark:opacity-[0.08]"
@@ -103,30 +102,36 @@ export function Landing({ actions, primaryAction, version }: LandingProps) {
                     </div>
                 </header>
 
-                <main className="flex flex-1 flex-col justify-start pt-[18vh] pb-16">
-                    <h1 className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
-                        Laravel for Rust, ready to build on.
-                    </h1>
-                    <p className="mt-6 max-w-xl text-base leading-relaxed">
-                        <span className="text-foreground">
-                            A community starter kit with authentication, users, roles, and a working CRUD demo.
-                        </span>{' '}
-                        Inertia, React, and Tailwind on the front; typed models, policies, and tests on the back. Learn
-                        more in the{' '}
-                        <a
-                            href={DOCS_URL}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-foreground underline underline-offset-4"
-                        >
-                            documentation
-                        </a>
-                        .
-                    </p>
+                <main className="grid flex-1 grid-cols-1 content-start items-center gap-12 pt-[12vh] pb-16 lg:grid-cols-[3fr_2fr]">
+                    <div className="min-w-0">
+                        <h1 className="text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
+                            Laravel for Rust, ready to build on.
+                        </h1>
+                        <p className="mt-6 max-w-xl text-base leading-relaxed">
+                            <span className="text-foreground">
+                                A community starter kit with authentication, users, roles, and a working CRUD demo.
+                            </span>{' '}
+                            Inertia, React, and Tailwind on the front; typed models, policies, and tests on the back.
+                            Learn more in the{' '}
+                            <a
+                                href={DOCS_URL}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-foreground underline underline-offset-4"
+                            >
+                                documentation
+                            </a>
+                            .
+                        </p>
 
-                    <div className="mt-12 flex flex-wrap items-center justify-between gap-4">
-                        {primaryAction}
-                        <CommandBox command={CLONE_COMMAND} />
+                        <div className="mt-12 flex flex-wrap items-center justify-between gap-4">
+                            {primaryAction}
+                            <CommandBox command={CLONE_COMMAND} />
+                        </div>
+                    </div>
+
+                    <div className="group relative aspect-[400/280] w-full overflow-hidden border border-border/60">
+                        <RustArtwork />
                     </div>
                 </main>
 
@@ -202,42 +207,5 @@ function CommandBox({ command }: { command: string }) {
                 {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
             </button>
         </div>
-    );
-}
-
-/** Draws the WebGPU terrain, keeping the sky image for browsers without WebGPU. */
-function Terrain() {
-    const canvas = useRef<HTMLCanvasElement>(null);
-    const [rendering, setRendering] = useState(false);
-
-    useEffect(() => {
-        let stop: (() => void) | undefined;
-        let cancelled = false;
-
-        import('./terrain')
-            .then(({ renderTerrain }) => renderTerrain(canvas.current!))
-            .then((dispose) => {
-                if (cancelled) return dispose();
-                stop = dispose;
-                setRendering(true);
-            })
-            .catch(() => undefined);
-
-        return () => {
-            cancelled = true;
-            stop?.();
-        };
-    }, []);
-
-    return (
-        <>
-            {!rendering && (
-                <div
-                    className="absolute inset-x-0 top-0 h-screen bg-cover bg-top bg-no-repeat opacity-20 mask-[linear-gradient(to_bottom,black_30%,transparent_55%)]"
-                    style={{ backgroundImage: `url(${sky})` }}
-                />
-            )}
-            <canvas ref={canvas} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-screen w-full" />
-        </>
     );
 }

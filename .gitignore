@@ -1,38 +1,25 @@
-# Rust
-/target
-
-# Node and Vite
-/node_modules
-/.vite
-
-# Vite build output and dev server hot file
-/public/build
-/public/hot
-
-# Vite SSR bundle
-/bootstrap/ssr
-
-# Local environment
+*.log
+.DS_Store
 .env
 .env.backup
 .env.production
 /.cargo/config.local.toml
-
-# File-backed sessions and logs
-/storage/framework/sessions/
-*.log
-
-# Editors and OS files
 /.codex
 /.cursor/
 /.idea
 /.nova
+/.vite
 /.vscode
 /.zed
-.DS_Store
+/bootstrap/ssr
+/node_modules
+/public/build
+/public/hot
+/storage/framework/sessions/
+/target
 Thumbs.db
 
-# Local AI planning notes and tool databases
+# Local AI planning notes, tool databases, and the static landing page build
 /docs/superpowers
 /sqlite_mcp_server.db
 /dist

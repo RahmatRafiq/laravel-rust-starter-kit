@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
-import { wgslVitePlugin } from '@vgpu/wgsl/loader-vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite-plus';
 
@@ -10,6 +9,6 @@ export default defineConfig({
     root: 'resources/pages',
     base: './',
     resolve: { alias: { '@': fileURLToPath(new URL('./resources/js', import.meta.url)) } },
-    plugins: [react(), tailwindcss(), wgslVitePlugin()],
+    plugins: [react(), tailwindcss()],
     build: { outDir: '../../dist/pages', emptyOutDir: true },
 });

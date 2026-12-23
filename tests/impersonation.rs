@@ -131,10 +131,10 @@ async fn admins_cannot_impersonate_themselves_or_other_admins(app: Application) 
         .assert_ok()
         .assert_inertia()
         .satisfies("users.data", |users: Vec<serde_json::Value>| {
-            let can_impersonate = |id: i64| {
+            let can_impersonate = |id: u64| {
                 users
                     .iter()
-                    .find(|row| row["id"].as_i64() == Some(id))
+                    .find(|row| row["id"].as_u64() == Some(id))
                     .and_then(|row| row["can"]["impersonate"].as_bool())
             };
             can_impersonate(admin.id) == Some(false)

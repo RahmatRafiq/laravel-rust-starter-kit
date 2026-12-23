@@ -17,7 +17,7 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     admin.authorize(UserPolicy::impersonate, &target).await?;
 
-    if request.session()?.get::<i64>(SESSION_KEY).is_some() {
+    if request.session()?.get::<u64>(SESSION_KEY).is_some() {
         laravel::abort!(403, "Already impersonating another user.");
     }
 
@@ -48,7 +48,7 @@ pub async fn destroy(
     inertia: Inertia,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    let Some(impersonator_id) = request.session()?.pull::<i64>(SESSION_KEY) else {
+    let Some(impersonator_id) = request.session()?.pull::<u64>(SESSION_KEY) else {
         laravel::abort!(403, "You are not impersonating any user.");
     };
 
