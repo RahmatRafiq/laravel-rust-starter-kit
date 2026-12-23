@@ -119,7 +119,27 @@ async fn login_attempts_are_throttled_after_five_failures(app: Application) -> l
     app.post("/login")
         .form([("email", user.email.as_str()), ("password", "password")])
         .await
-        .assert_too_many_requests()
+        .assert_invalid(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn login_throttle_ignores_email_case(app: Application) -> laravel::Result<()> {
+    create!(User::factory() { email: "user@example.com", password: "password" }).await?;
+
+    for _ in 0..5 {
+        app.post("/login")
+            .form([("email", "User@Example.com"), ("password", "wrong-password")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    app.post("/login")
+        .form([("email", "user@example.com"), ("password", "password")])
+        .await
+        .assert_invalid(&["email"])
         .assert_guest();
 
     Ok(())

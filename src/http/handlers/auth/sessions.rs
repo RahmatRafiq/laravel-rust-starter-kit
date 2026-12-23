@@ -2,10 +2,10 @@ use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
-use laravel::validation::ValidRequest;
+use laravel::rate_limit::Limit;
 use serde_json::json;
 
+use crate::events::auth::LoginSucceeded;
 use crate::http::handlers::{dashboard, impersonations};
 use crate::models::{SecurityEvent, SecurityEventKind, User};
 
@@ -26,46 +26,19 @@ pub async fn create() -> Page {
     inertia::render("auth/Login", ())
 }
 
-pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
-    let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email, login.request().ip_network());
+pub async fn store(auth: Auth<User>, Valid(form): Valid<Login>) -> laravel::Result<Redirect> {
+    let user = auth
+        .attempt(&form.email, &form.password)
+        .remember(form.remember)
+        .throttle(Limit::per_minute(5))
+        .await?;
 
-    if let Err(error) = rate_limit::check(&key, limit).await? {
-        SecurityEvent::record(SecurityEventKind::AuthRateLimited)
-            .subject(&login.email)
-            .metadata(json!({ "email": &login.email }))
-            .dispatch()
-            .await;
-
-        return Err(error.into());
-    }
-
-    let user = match auth
-        .attempt(&login.email, &login.password)
-        .remember(login.remember)
-        .await
-    {
-        Ok(user) => user,
-        Err(error) => {
-            rate_limit::hit(&key, limit).await?;
-            SecurityEvent::record(SecurityEventKind::AuthLoginFailed)
-                .subject(&login.email)
-                .metadata(json!({ "email": &login.email }))
-                .dispatch()
-                .await;
-
-            return Err(error);
-        }
-    };
-
-    rate_limit::clear(&key).await?;
-
-    SecurityEvent::record(SecurityEventKind::AuthLoginSucceeded)
-        .user(&user)
-        .subject(&user.email)
-        .metadata(json!({ "remember": login.remember }))
-        .dispatch()
-        .await;
+    laravel::event::dispatch(LoginSucceeded {
+        user_id: user.id,
+        email: user.email,
+        remember: form.remember,
+    })
+    .await?;
 
     Ok(Redirect::intended(dashboard::show, ()))
 }

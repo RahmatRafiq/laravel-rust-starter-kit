@@ -86,6 +86,9 @@ pub enum SecurityEventKind {
     AuthLoginSucceeded,
     AuthLoginFailed,
     AuthRateLimited,
+    AuthRegistered,
+    AuthPasswordResetRequested,
+    AuthPasswordReset,
     AuthzDenied,
     RoleAssigned,
     RolePermissionsChanged,
@@ -105,6 +108,9 @@ impl SecurityEventKind {
         Self::AuthLoginSucceeded,
         Self::AuthLoginFailed,
         Self::AuthRateLimited,
+        Self::AuthRegistered,
+        Self::AuthPasswordResetRequested,
+        Self::AuthPasswordReset,
         Self::AuthzDenied,
         Self::RoleAssigned,
         Self::RolePermissionsChanged,
@@ -124,6 +130,9 @@ impl SecurityEventKind {
             Self::AuthLoginSucceeded => "auth.login_success",
             Self::AuthLoginFailed => "auth.login_failed",
             Self::AuthRateLimited => "auth.rate_limited",
+            Self::AuthRegistered => "auth.registered",
+            Self::AuthPasswordResetRequested => "auth.password_reset_requested",
+            Self::AuthPasswordReset => "auth.password_reset",
             Self::AuthzDenied => "authz.denied",
             Self::RoleAssigned => "role.assigned",
             Self::RolePermissionsChanged => "role.permissions_changed",
@@ -149,10 +158,14 @@ impl SecurityEventKind {
             Self::AuthzDenied | Self::AuthRateLimited | Self::ExportDenied | Self::SecuritySeverityChanged => {
                 Severity::High
             }
-            Self::AuthLoginFailed | Self::RoleAssigned | Self::UserDeleted | Self::ImpersonationStarted => {
-                Severity::Warning
-            }
+            Self::AuthLoginFailed
+            | Self::AuthPasswordReset
+            | Self::RoleAssigned
+            | Self::UserDeleted
+            | Self::ImpersonationStarted => Severity::Warning,
             Self::AuthLoginSucceeded
+            | Self::AuthRegistered
+            | Self::AuthPasswordResetRequested
             | Self::UserCreated
             | Self::ImpersonationStopped
             | Self::ExportRequested
@@ -165,6 +178,9 @@ impl SecurityEventKind {
         match self {
             Self::AuthLoginFailed | Self::AuthRateLimited | Self::AuthzDenied => true,
             Self::AuthLoginSucceeded
+            | Self::AuthRegistered
+            | Self::AuthPasswordResetRequested
+            | Self::AuthPasswordReset
             | Self::RoleAssigned
             | Self::RolePermissionsChanged
             | Self::UserCreated
@@ -184,6 +200,9 @@ impl SecurityEventKind {
             Self::AuthRateLimited | Self::AuthzDenied => true,
             Self::AuthLoginSucceeded
             | Self::AuthLoginFailed
+            | Self::AuthRegistered
+            | Self::AuthPasswordResetRequested
+            | Self::AuthPasswordReset
             | Self::RoleAssigned
             | Self::RolePermissionsChanged
             | Self::UserCreated

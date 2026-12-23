@@ -2,6 +2,7 @@ use app::jobs::RecordSecurityEvent;
 use app::mail::SecuritySpikeAlert;
 use app::models::{Permission, Role, SecurityEvent, SecurityEventKind, Severity, User};
 use app::seeders;
+use laravel::auth::ResetPasswordEmail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::{mail, queue};
@@ -129,19 +130,85 @@ async fn auth_events_record_login_success_failure_and_rate_limiting_without_leak
         .get()
         .await?;
     assert_eq!(failed.len(), 5);
+    assert_eq!(failed[0].user_id, Some(user.id));
     assert!(!failed[0].metadata.to_string().contains("wrong-pass-attempt"));
     assert_eq!(failed[0].metadata["email"], json!(user.email));
 
     app.post("/login")
         .form([("email", user.email.as_str()), ("password", "super-secret-password")])
         .await
-        .assert_too_many_requests();
+        .assert_invalid(&["email"])
+        .assert_guest();
 
     let limited = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::AuthRateLimited.as_str()))
         .await?
         .expect("rate limited event recorded");
     assert_eq!(limited.subject.as_deref(), Some(user.email.as_str()));
+    assert!(
+        limited.metadata["retry_after_seconds"]
+            .as_u64()
+            .is_some_and(|seconds| seconds > 0)
+    );
     assert!(!limited.metadata.to_string().contains("super-secret-password"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn password_reset_flow_and_registration_are_recorded(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = User::factory().create().await?;
+    let recorded = |kind: SecurityEventKind| {
+        SecurityEvent::query()
+            .filter(SecurityEvent::event.eq(kind.as_str()))
+            .get()
+    };
+
+    app.post("/forgot-password")
+        .form([("email", user.email.as_str())])
+        .await
+        .assert_redirect();
+
+    let requested = recorded(SecurityEventKind::AuthPasswordResetRequested).await?;
+    assert_eq!(requested.len(), 1);
+    assert_eq!(requested[0].user_id, Some(user.id));
+    assert_eq!(requested[0].subject.as_deref(), Some(user.email.as_str()));
+
+    let token = mail.queued::<ResetPasswordEmail>()[0].mailable().token.clone();
+    app.post("/reset-password")
+        .form([
+            ("token", token.as_str()),
+            ("email", user.email.as_str()),
+            ("password", "new-password"),
+            ("password_confirmation", "new-password"),
+        ])
+        .await
+        .assert_redirect_to("/login");
+
+    let reset = recorded(SecurityEventKind::AuthPasswordReset).await?;
+    assert_eq!(reset.len(), 1);
+    assert_eq!(reset[0].user_id, Some(user.id));
+    assert_eq!(reset[0].subject.as_deref(), Some(user.email.as_str()));
+
+    app.post("/register")
+        .form([
+            ("name", "Taylor Otwell"),
+            ("email", "taylor@example.com"),
+            ("password", "password123"),
+            ("password_confirmation", "password123"),
+        ])
+        .await
+        .assert_redirect_to("/dashboard");
+
+    let newcomer = User::first_where(User::email.eq("taylor@example.com"))
+        .await?
+        .expect("registered user exists");
+    let registered = recorded(SecurityEventKind::AuthRegistered).await?;
+    assert_eq!(registered.len(), 1);
+    assert_eq!(registered[0].user_id, Some(newcomer.id));
+    assert_eq!(registered[0].subject.as_deref(), Some("taylor@example.com"));
+    // Registration logs the user in without going through the login form.
+    assert!(recorded(SecurityEventKind::AuthLoginSucceeded).await?.is_empty());
 
     Ok(())
 }
@@ -668,7 +735,35 @@ async fn database_seeder_populates_demo_security_events_idempotently(app: Applic
 
 #[laravel::test]
 async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Application) -> laravel::Result<()> {
-    assert_eq!(SecurityEventKind::ALL.len(), 15);
+    let names = [
+        (SecurityEventKind::AuthLoginSucceeded, "auth.login_success"),
+        (SecurityEventKind::AuthLoginFailed, "auth.login_failed"),
+        (SecurityEventKind::AuthRateLimited, "auth.rate_limited"),
+        (SecurityEventKind::AuthRegistered, "auth.registered"),
+        (
+            SecurityEventKind::AuthPasswordResetRequested,
+            "auth.password_reset_requested",
+        ),
+        (SecurityEventKind::AuthPasswordReset, "auth.password_reset"),
+        (SecurityEventKind::AuthzDenied, "authz.denied"),
+        (SecurityEventKind::RoleAssigned, "role.assigned"),
+        (SecurityEventKind::RolePermissionsChanged, "role.permissions_changed"),
+        (SecurityEventKind::UserCreated, "user.created"),
+        (SecurityEventKind::UserDeleted, "user.deleted"),
+        (SecurityEventKind::ImpersonationStarted, "impersonation.started"),
+        (SecurityEventKind::ImpersonationStopped, "impersonation.stopped"),
+        (SecurityEventKind::ExportRequested, "export.requested"),
+        (SecurityEventKind::ExportCompleted, "export.completed"),
+        (SecurityEventKind::ExportDenied, "export.denied"),
+        (SecurityEventKind::ImportCompleted, "import.completed"),
+        (SecurityEventKind::SecuritySeverityChanged, "security.severity_changed"),
+    ];
+    assert_eq!(SecurityEventKind::ALL.len(), 18);
+    assert_eq!(names.len(), SecurityEventKind::ALL.len());
+    for (kind, name) in names {
+        assert_eq!(kind.as_str(), name);
+        assert!(SecurityEventKind::ALL.contains(&kind), "{kind:?} missing from ALL");
+    }
 
     for &kind in SecurityEventKind::ALL {
         assert_eq!(SecurityEventKind::parse(kind.as_str()), Some(kind));
@@ -689,7 +784,15 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         );
     }
 
-    assert_eq!(SecurityEventKind::AuthLoginFailed.as_str(), "auth.login_failed");
+    assert_eq!(SecurityEventKind::AuthRegistered.default_severity(), Severity::Info);
+    assert_eq!(
+        SecurityEventKind::AuthPasswordResetRequested.default_severity(),
+        Severity::Info
+    );
+    assert_eq!(
+        SecurityEventKind::AuthPasswordReset.default_severity(),
+        Severity::Warning
+    );
     assert_eq!(
         SecurityEventKind::RolePermissionsChanged.default_severity(),
         Severity::Critical
