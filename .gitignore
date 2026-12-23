@@ -14,7 +14,23 @@
 
 # Local environment
 .env
+.env.backup
+.env.production
 /.cargo/config.local.toml
+
+# File-backed sessions and logs
+/storage/framework/sessions/
+*.log
+
+# Editors and OS files
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.vscode
+/.zed
+.DS_Store
+Thumbs.db
 
 # Local AI planning notes and tool databases
 /docs/superpowers
