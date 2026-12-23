@@ -6,7 +6,6 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::Timestamp;
-use laravel::validation::ValidRequest;
 use serde::Serialize;
 use serde_json::json;
 
@@ -149,7 +148,7 @@ pub async fn store(
     Authenticated(actor): Authenticated<User>,
     passwords: Passwords<User>,
     verification: EmailVerification<User>,
-    form: ValidRequest<StoreUser>,
+    Valid(form): Valid<StoreUser>,
 ) -> laravel::Result<Redirect> {
     let user = create!(User {
         name: &form.name,
@@ -166,14 +165,13 @@ pub async fn store(
         .user(&actor)
         .target_user(&user)
         .subject(&user.email)
-        .request(form.request())
         .metadata(json!({
             "name": &user.name,
             "email": &user.email,
             "verified": form.verified,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     inertia::flash(
         "toast",
@@ -218,11 +216,7 @@ pub async fn update(
     Ok(redirect!(index))
 }
 
-pub async fn destroy(
-    Authenticated(user): Authenticated<User>,
-    target: User,
-    request: Request,
-) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, target: User) -> laravel::Result<Redirect> {
     user.authorize(UserPolicy::delete, &target).await?;
 
     let deleted_user_id = target.id;
@@ -235,14 +229,13 @@ pub async fn destroy(
         .user(&user)
         .target_user_id(None)
         .subject(&deleted_email)
-        .request(&request)
         .metadata(json!({
             "deleted_user_id": deleted_user_id,
             "name": deleted_name,
             "email": deleted_email,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     inertia::flash(
         "toast",

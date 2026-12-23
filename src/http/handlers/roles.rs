@@ -2,7 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::invalid;
 use serde::Serialize;
 use serde_json::json;
 
@@ -132,7 +132,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, role: Role) -> larav
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    form: ValidRequest<StoreRole>,
+    Valid(form): Valid<StoreRole>,
 ) -> laravel::Result<Redirect> {
     if !user.abilities().await?.holds(&form.permission_ids) {
         invalid!(permission_ids => GRANT_DENIED);
@@ -152,7 +152,6 @@ pub async fn store(
         SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
             .user(&user)
             .subject(&role.name)
-            .request(form.request())
             .metadata(json!({
                 "role_id": role.id,
                 "role": &role.name,
@@ -160,7 +159,7 @@ pub async fn store(
                 "permissions": next_names,
             }))
             .dispatch()
-            .await?;
+            .await;
     }
 
     inertia::flash("toast", "Role created.")?;
@@ -175,7 +174,7 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     mut role: Role,
-    form: ValidRequest<UpdateRole>,
+    Valid(form): Valid<UpdateRole>,
 ) -> laravel::Result<Redirect> {
     if role.is_admin() && form.name != Role::ADMIN {
         invalid!(name => "The admin role cannot be renamed.");
@@ -221,7 +220,6 @@ pub async fn update(
         SecurityEvent::record(SecurityEventKind::RolePermissionsChanged)
             .user(&user)
             .subject(&role.name)
-            .request(form.request())
             .metadata(json!({
                 "role_id": role.id,
                 "role": &role.name,
@@ -229,7 +227,7 @@ pub async fn update(
                 "permissions": next_names,
             }))
             .dispatch()
-            .await?;
+            .await;
     }
 
     inertia::flash("toast", "Role updated.")?;

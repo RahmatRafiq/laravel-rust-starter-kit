@@ -13,7 +13,6 @@ const COLUMNS: &[&str] = &["id", "name", "email_masked", "verified", "roles", "c
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(table): Query<TableQuery>,
-    request: Request,
 ) -> laravel::Result<Download> {
     let export_id = laravel::str::uuid7().to_string();
     let filters = json!({
@@ -25,7 +24,6 @@ pub async fn index(
     SecurityEvent::record(SecurityEventKind::ExportRequested)
         .user(&user)
         .subject("users")
-        .request(&request)
         .metadata(json!({
             "export_id": &export_id,
             "table": "users",
@@ -34,13 +32,12 @@ pub async fn index(
             "filters": &filters,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     if !user.can(UserPolicy::export, ()).await? {
         SecurityEvent::record(SecurityEventKind::ExportDenied)
             .user(&user)
             .subject("users")
-            .request(&request)
             .metadata(json!({
                 "export_id": &export_id,
                 "table": "users",
@@ -50,7 +47,7 @@ pub async fn index(
                 "reason": "unauthorized",
             }))
             .dispatch()
-            .await?;
+            .await;
 
         laravel::abort!(403, "You are not authorized to export users.");
     }
@@ -75,7 +72,6 @@ pub async fn index(
         SecurityEvent::record(SecurityEventKind::ExportDenied)
             .user(&user)
             .subject("users")
-            .request(&request)
             .metadata(json!({
                 "export_id": &export_id,
                 "table": "users",
@@ -86,7 +82,7 @@ pub async fn index(
                 "max_rows": max_rows,
             }))
             .dispatch()
-            .await?;
+            .await;
 
         laravel::abort!(
             422,
@@ -127,7 +123,6 @@ pub async fn index(
     SecurityEvent::record(SecurityEventKind::ExportCompleted)
         .user(&user)
         .subject("users")
-        .request(&request)
         .metadata(json!({
             "export_id": &export_id,
             "table": "users",
@@ -136,7 +131,7 @@ pub async fn index(
             "filters": &filters,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     Ok(Download::new("users-export.csv", content).with_header("x-export-id", export_id))
 }

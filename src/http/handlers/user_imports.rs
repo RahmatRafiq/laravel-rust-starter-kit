@@ -6,7 +6,7 @@ use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::config::security::Security;
@@ -24,7 +24,7 @@ pub async fn store(
     Authenticated(actor): Authenticated<User>,
     passwords: Passwords<User>,
     verification: EmailVerification<User>,
-    form: ValidRequest<ImportUsers>,
+    Valid(form): Valid<ImportUsers>,
 ) -> laravel::Result<Redirect> {
     let bytes = form.file.bytes().await?;
     let Ok(contents) = String::from_utf8(bytes) else {
@@ -135,7 +135,6 @@ pub async fn store(
     SecurityEvent::record(SecurityEventKind::ImportCompleted)
         .user(&actor)
         .subject("users")
-        .request(form.request())
         .metadata(json!({
             "table": "users",
             "total_rows": report.total_rows,
@@ -143,7 +142,7 @@ pub async fn store(
             "failed_count": report.failed_count,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     let message = format!(
         "Imported {imported_count} of {total_rows} users ({} failed).",

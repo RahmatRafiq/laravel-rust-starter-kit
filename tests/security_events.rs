@@ -285,7 +285,7 @@ async fn record_security_event_job_sanitizes_sensitive_metadata_and_dispatches_t
             "body": "raw request body",
         }))
         .dispatch()
-        .await?;
+        .await;
 
     queue.assert_pushed_where::<RecordSecurityEvent>(|job| {
         job.event == SecurityEventKind::AuthLoginFailed.as_str()
@@ -422,7 +422,7 @@ async fn record_security_event_assigns_default_severity_and_supports_override(
     ];
 
     for (event, expected_severity) in cases {
-        SecurityEvent::record(event).dispatch().await?;
+        SecurityEvent::record(event).dispatch().await;
 
         let stored = SecurityEvent::first_where(SecurityEvent::event.eq(event.as_str()))
             .await?
@@ -438,7 +438,7 @@ async fn record_security_event_assigns_default_severity_and_supports_override(
         .severity(Severity::Critical.as_str())
         .subject("vip-login")
         .dispatch()
-        .await?;
+        .await;
 
     let overridden = SecurityEvent::first_where(SecurityEvent::subject.eq("vip-login"))
         .await?
@@ -536,7 +536,7 @@ async fn admin_can_update_and_reset_severity_rules_with_audit_trail(app: Applica
     SecurityEvent::record(SecurityEventKind::AuthLoginFailed)
         .subject("after-rule-update")
         .dispatch()
-        .await?;
+        .await;
 
     let updated = SecurityEvent::first_where(SecurityEvent::subject.eq("after-rule-update"))
         .await?
@@ -551,7 +551,7 @@ async fn admin_can_update_and_reset_severity_rules_with_audit_trail(app: Applica
     SecurityEvent::record(SecurityEventKind::AuthLoginFailed)
         .subject("after-rule-reset")
         .dispatch()
-        .await?;
+        .await;
 
     let reset_event = SecurityEvent::first_where(SecurityEvent::subject.eq("after-rule-reset"))
         .await?
@@ -690,6 +690,78 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         Severity::Critical
     );
     assert_eq!(Severity::parse("bogus"), None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn recorded_events_take_ip_and_user_agent_from_the_request_context(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.post("/login")
+        .with_ip([203, 0, 113, 9])
+        .header("user-agent", "probe/1.0")
+        .form([("email", user.email.as_str()), ("password", "wrong-pass-attempt")])
+        .await
+        .assert_invalid(&["email"]);
+
+    let failed = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::AuthLoginFailed.as_str()))
+        .await?
+        .expect("auth.login_failed event recorded");
+    assert_eq!(failed.ip.as_deref(), Some("203.0.113.9"));
+    assert_eq!(failed.user_agent.as_deref(), Some("probe/1.0"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn long_user_agents_are_truncated(app: Application) -> laravel::Result<()> {
+    app.post("/login")
+        .header("user-agent", "a".repeat(600))
+        .form([("email", "nobody@example.com"), ("password", "wrong-pass-attempt")])
+        .await
+        .assert_invalid(&["email"]);
+
+    let failed = SecurityEvent::first_where(SecurityEvent::event.eq(SecurityEventKind::AuthLoginFailed.as_str()))
+        .await?
+        .expect("auth.login_failed event recorded");
+    assert_eq!(failed.user_agent, Some("a".repeat(512)));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn events_recorded_outside_a_request_have_no_ip(_app: Application) -> laravel::Result<()> {
+    SecurityEvent::record(SecurityEventKind::ImportCompleted)
+        .subject("x")
+        .dispatch()
+        .await;
+
+    let event = SecurityEvent::first_where(SecurityEvent::subject.eq("x"))
+        .await?
+        .expect("event recorded");
+    assert_eq!(event.ip, None);
+    assert_eq!(event.user_agent, None);
+
+    Ok(())
+}
+
+// The testing environment sends every job to the default connection, so the whole
+// queue has to be broken: a database queue pointing at a table that does not exist.
+fn app_with_broken_queue() -> Application {
+    app::testing::configure()
+        .with_envs([("QUEUE_CONNECTION", "database"), ("DB_QUEUE_TABLE", "missing_jobs")])
+        .create()
+}
+
+#[laravel::test(app = app_with_broken_queue)]
+async fn a_failing_recorder_never_fails_the_request(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "super-secret-password" }).await?;
+
+    app.post("/login")
+        .form([("email", user.email.as_str()), ("password", "super-secret-password")])
+        .await
+        .assert_redirect_to("/dashboard");
 
     Ok(())
 }

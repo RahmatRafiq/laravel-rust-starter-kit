@@ -5,7 +5,7 @@ use laravel::db;
 use laravel::inertia;
 use laravel::model::row;
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::models::{SecurityEvent, SecurityEventKind, SecurityEventPolicy, SecurityEventSeverity, Severity, User};
@@ -34,7 +34,7 @@ fn default_severity_for(event: &str) -> &'static str {
 
 pub async fn update(
     Authenticated(user): Authenticated<User>,
-    form: ValidRequest<UpdateSecuritySeverities>,
+    Valid(form): Valid<UpdateSecuritySeverities>,
 ) -> laravel::Result<Redirect> {
     let mut seen_events = HashSet::new();
 
@@ -104,10 +104,9 @@ pub async fn update(
         SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
             .user(&user)
             .subject("security_event_severities")
-            .request(form.request())
             .metadata(json!({ "changes": changes }))
             .dispatch()
-            .await?;
+            .await;
 
         inertia::flash("toast", "Security severity rules updated.")?;
     } else {
@@ -117,7 +116,7 @@ pub async fn update(
     Ok(Redirect::to("/security"))
 }
 
-pub async fn destroy(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     user.authorize(SecurityEventPolicy::manage, ()).await?;
 
     let existing = SecurityEventSeverity::query()
@@ -142,13 +141,12 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, request: Request)
         SecurityEvent::record(SecurityEventKind::SecuritySeverityChanged)
             .user(&user)
             .subject("security_event_severities")
-            .request(&request)
             .metadata(json!({
                 "reset_to_defaults": true,
                 "changes": changes,
             }))
             .dispatch()
-            .await?;
+            .await;
 
         inertia::flash("toast", "Security severity rules reset to defaults.")?;
     } else {

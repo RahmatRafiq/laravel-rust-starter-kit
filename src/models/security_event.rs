@@ -1,15 +1,13 @@
 use std::collections::BTreeMap;
 
 use laravel::auth::policy;
-use laravel::http::Request;
+use laravel::context;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::{Dates, Timestamp, ToSpan};
 use serde_json::{Map, Value, json};
 
 use crate::jobs::RecordSecurityEvent;
 use crate::models::{Permission, User};
-
-const MAX_USER_AGENT_LEN: usize = 512;
 
 const SENSITIVE_KEY_PARTS: &[&str] = &[
     "password",
@@ -229,8 +227,6 @@ impl SecurityEvent {
             user_id: None,
             target_user_id: None,
             subject: None,
-            ip: None,
-            user_agent: None,
             metadata: json!({}),
         }
     }
@@ -251,8 +247,6 @@ pub struct SecurityEventRecorder {
     user_id: Option<u64>,
     target_user_id: Option<u64>,
     subject: Option<String>,
-    ip: Option<String>,
-    user_agent: Option<String>,
     metadata: Value,
 }
 
@@ -287,45 +281,30 @@ impl SecurityEventRecorder {
         self
     }
 
-    pub fn ip(mut self, ip: impl Into<String>) -> Self {
-        self.ip = Some(ip.into());
-        self
-    }
-
-    pub fn user_agent(mut self, user_agent: Option<String>) -> Self {
-        self.user_agent = user_agent;
-        self
-    }
-
-    pub fn request(mut self, request: &Request) -> Self {
-        self.ip = Some(request.ip().to_string());
-        self.user_agent = request.header("user-agent").map(str::to_owned);
-        self
-    }
-
     pub fn metadata(mut self, metadata: Value) -> Self {
         self.metadata = metadata;
         self
     }
 
-    pub async fn dispatch(self) -> laravel::Result<()> {
-        let user_agent = self.user_agent.map(|value| truncate_chars(&value, MAX_USER_AGENT_LEN));
+    pub async fn dispatch(self) {
+        let ip = context::get_hidden::<String>("security.ip");
+        let user_agent = context::get_hidden::<String>("security.user_agent");
 
-        RecordSecurityEvent {
+        let job = RecordSecurityEvent {
             event: self.kind.as_str().to_owned(),
             severity: self.severity,
             user_id: self.user_id,
             target_user_id: self.target_user_id,
             subject: self.subject,
-            ip: self.ip,
+            ip,
             user_agent,
             metadata: sanitize_metadata(self.metadata),
             created_at: laravel::now().timestamp(),
-        }
-        .dispatch()
-        .await?;
+        };
 
-        Ok(())
+        if let Err(error) = job.dispatch().await {
+            laravel::report(error);
+        }
     }
 }
 
@@ -355,10 +334,6 @@ fn sanitize_value(value: Value) -> Value {
 fn is_sensitive_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     lower == "body" || SENSITIVE_KEY_PARTS.iter().any(|part| lower.contains(part))
-}
-
-fn truncate_chars(value: &str, max_chars: usize) -> String {
-    value.chars().take(max_chars).collect()
 }
 
 pub struct SecurityEventPolicy;

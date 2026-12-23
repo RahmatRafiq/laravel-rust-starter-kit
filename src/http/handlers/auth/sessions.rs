@@ -33,10 +33,9 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     if let Err(error) = rate_limit::check(&key, limit).await? {
         SecurityEvent::record(SecurityEventKind::AuthRateLimited)
             .subject(&login.email)
-            .request(login.request())
             .metadata(json!({ "email": &login.email }))
             .dispatch()
-            .await?;
+            .await;
 
         return Err(error.into());
     }
@@ -51,10 +50,9 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
             rate_limit::hit(&key, limit).await?;
             SecurityEvent::record(SecurityEventKind::AuthLoginFailed)
                 .subject(&login.email)
-                .request(login.request())
                 .metadata(json!({ "email": &login.email }))
                 .dispatch()
-                .await?;
+                .await;
 
             return Err(error);
         }
@@ -65,10 +63,9 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     SecurityEvent::record(SecurityEventKind::AuthLoginSucceeded)
         .user(&user)
         .subject(&user.email)
-        .request(login.request())
         .metadata(json!({ "remember": login.remember }))
         .dispatch()
-        .await?;
+        .await;
 
     Ok(Redirect::intended(dashboard::show, ()))
 }
@@ -87,10 +84,9 @@ pub async fn destroy(auth: Auth<User>, inertia: Inertia, request: Request) -> la
                     .map(|user| user.email.as_str())
                     .unwrap_or("logout"),
             )
-            .request(&request)
             .metadata(json!({ "reason": "logout" }))
             .dispatch()
-            .await?;
+            .await;
     }
 
     auth.logout().await?;

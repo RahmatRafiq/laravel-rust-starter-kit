@@ -29,13 +29,12 @@ pub async fn store(
         .user(&admin)
         .target_user(&target)
         .subject(&target.email)
-        .request(&request)
         .metadata(json!({
             "impersonator_email": &admin.email,
             "target_email": &target.email,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     inertia::flash("toast", format!("Now impersonating {}.", target.name))?;
 
@@ -63,13 +62,12 @@ pub async fn destroy(
             .user_id(admin.as_ref().map(|user| user.id))
             .target_user(&impersonated)
             .subject(&impersonated.email)
-            .request(&request)
             .metadata(json!({
                 "reason": "impersonator_invalid",
                 "target_email": &impersonated.email,
             }))
             .dispatch()
-            .await?;
+            .await;
 
         auth.logout().await?;
         inertia.clear_history();
@@ -86,13 +84,12 @@ pub async fn destroy(
         .user(&admin)
         .target_user(&impersonated)
         .subject(&impersonated.email)
-        .request(&request)
         .metadata(json!({
             "impersonator_email": &admin.email,
             "target_email": &impersonated.email,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     inertia::flash("toast", format!("Stopped impersonating {}.", impersonated.name))?;
 

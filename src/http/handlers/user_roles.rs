@@ -1,7 +1,7 @@
 use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::invalid;
 use serde_json::json;
 
 use crate::models::{Role, SecurityEvent, SecurityEventKind, User, UserPolicy};
@@ -17,7 +17,7 @@ pub struct UpdateUserRoles {
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     target: User,
-    form: ValidRequest<UpdateUserRoles>,
+    Valid(form): Valid<UpdateUserRoles>,
 ) -> laravel::Result<Redirect> {
     let requested = Role::query()
         .filter(Role::id.is_in(form.role_ids.iter().copied()))
@@ -40,13 +40,12 @@ pub async fn update(
         .user(&user)
         .target_user(&target)
         .subject(&target.email)
-        .request(form.request())
         .metadata(json!({
             "previous_roles": previous_roles,
             "roles": next_roles,
         }))
         .dispatch()
-        .await?;
+        .await;
 
     inertia::flash("toast", "User roles updated.")?;
 
