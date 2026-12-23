@@ -8,6 +8,7 @@ import {
     functionalUpdate,
     type PaginationState,
     type RowData,
+    metaHelper,
     rowExpandingFeature,
     rowPaginationFeature,
     rowSortingFeature,
@@ -48,6 +49,7 @@ export const dataTableFeatures = tableFeatures({
     rowExpandingFeature,
     expandedRowModel: createExpandedRowModel(),
     rowPaginationFeature,
+    columnMeta: metaHelper<{ sticky?: 'left' }>(),
 });
 
 function visitWithQuery(changes: Record<string, string | number | null>) {
@@ -64,6 +66,12 @@ function visitWithQuery(changes: Record<string, string | number | null>) {
 }
 
 export type DataTableColumnDef<TData extends RowData> = ColumnDef<typeof dataTableFeatures, TData>;
+
+// A pinned cell hides what scrolls under it, so it needs opaque equivalents of the translucent row tints.
+const stickyHeadClass =
+    'sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] shadow-[inset_-1px_0_0_var(--border)]';
+const stickyCellClass =
+    'sticky left-0 z-10 bg-card shadow-[inset_-1px_0_0_var(--border)] transition-colors group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))] group-data-[state=selected]/row:bg-muted';
 
 interface DataTableProps<TData extends RowData> {
     paginator: Paginator<TData>;
@@ -290,7 +298,12 @@ export function DataTable<TData extends RowData>({
                                     const sorted = header.column.getIsSorted();
 
                                     return (
-                                        <TableHead key={header.id}>
+                                        <TableHead
+                                            key={header.id}
+                                            className={
+                                                header.column.columnDef.meta?.sticky ? stickyHeadClass : undefined
+                                            }
+                                        >
                                             {header.isPlaceholder ? null : canSort ? (
                                                 <button
                                                     type="button"
@@ -324,9 +337,17 @@ export function DataTable<TData extends RowData>({
 
                                 return (
                                     <Fragment key={row.id}>
-                                        <TableRow data-state={isExpanded ? 'selected' : undefined}>
+                                        <TableRow
+                                            className="group/row"
+                                            data-state={isExpanded ? 'selected' : undefined}
+                                        >
                                             {visibleCells.map((cell) => (
-                                                <TableCell key={cell.id}>
+                                                <TableCell
+                                                    key={cell.id}
+                                                    className={
+                                                        cell.column.columnDef.meta?.sticky ? stickyCellClass : undefined
+                                                    }
+                                                >
                                                     <table.FlexRender cell={cell} />
                                                 </TableCell>
                                             ))}

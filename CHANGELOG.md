@@ -11,13 +11,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - New security events: `auth.registered`, `auth.password_changed`, `auth.password_reset_requested` (from the forgot-password form), `auth.password_reset`, `user.updated` (changed field names only), `user.email_changed`, `user.account_deleted`, `role.deleted`, `permission.created`, and `request.throttled` (`429` responses, also covered by spike alerts).
 - Account notices emailed when the password is changed from Settings and, to the old address, when the email address changes.
 - Index on `security_events.created_at` (run `migrate`).
+- Event detail sheet on `/security` with a summary view and a raw JSON view with a copy button; the event name, in a pinned leftmost column, opens it.
+- Request context on new security events in a `context` column (run `migrate`): `request_id`, method, route pattern, and impersonator. Events recorded before this, or outside a request, have none.
+- Search security events by exact request ID.
 
 ### Changed
+- `CsvImportDialog` renamed `CsvImportSheet` (it is a side sheet; `*Dialog` is reserved for centered modals).
 - Upgraded `laravel-rust` from `0.4` to `0.5`.
 - A locked-out login now shows a validation error on the email field instead of a `429` page; logins use the framework limiter (5 per minute per email and IPv4 address or IPv6 `/64` network).
 - `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per client network (IPv4 address or IPv6 `/64`) and subject: a burst of `SECURITY_SPIKE_THRESHOLD`, then about that many per `SECURITY_SPIKE_WINDOW_MINUTES`.
 - The `403` middleware is now `record_denied_requests` and also records `429` responses.
 - Severity rules are cached, and retention pruning deletes in batches of 1,000.
+- The event detail sheet replaces the expandable metadata rows on `/security`.
 
 ### Fixed
 - An unauthorized export is recorded at most once (`authz.denied`) instead of also as `export.denied`.
