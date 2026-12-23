@@ -27,6 +27,10 @@ pub async fn store(
     Valid(form): Valid<ImportUsers>,
 ) -> laravel::Result<Redirect> {
     let bytes = form.file.bytes().await?;
+    if csv::record_malicious_upload(&form.file, &bytes, "users", actor.id).await {
+        invalid!(file => "The file contains executable or script content and was rejected.");
+    }
+
     let Ok(contents) = String::from_utf8(bytes) else {
         invalid!(file => "The CSV file must be valid UTF-8 text.");
     };

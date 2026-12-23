@@ -1,4 +1,5 @@
 use app::models::{SecurityEvent, SecurityEventKind, User};
+use laravel::http::client::Attachment;
 use laravel::testing::prelude::*;
 
 const SQLI_QUERY: &str = "1'%20union%20select%201--";
@@ -231,6 +232,127 @@ async fn ordinary_traffic_records_no_attack_events(app: Application) -> laravel:
 
     let events = attack_events().await?;
     assert!(events.is_empty(), "{events:?}");
+
+    Ok(())
+}
+
+fn app_with_low_stuffing_threshold() -> Application {
+    app::testing::configure()
+        .with_env("SECURITY_STUFFING_THRESHOLD", "3")
+        .create()
+}
+
+async fn fail_login(app: &Application, email: &str) {
+    app.post("/login")
+        .with_ip([203, 0, 113, 9])
+        .form([("email", email), ("password", "wrong-password")])
+        .await
+        .assert_redirect();
+}
+
+#[laravel::test(app = app_with_low_stuffing_threshold)]
+async fn failed_logins_for_many_emails_are_one_credential_stuffing_attack(app: Application) -> laravel::Result<()> {
+    for i in 0..5 {
+        fail_login(&app, &format!("victim{i}@example.com")).await;
+    }
+
+    let event = single_attack(SecurityEventKind::AttackCredentialStuffing).await?;
+    assert_eq!(event.subject.as_deref(), Some("203.0.113.9"));
+    assert_eq!(event.metadata, json!({ "distinct_emails": 4, "window_minutes": 10 }));
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_low_stuffing_threshold)]
+async fn repeated_failures_for_one_email_are_not_credential_stuffing(app: Application) -> laravel::Result<()> {
+    for i in 0..10 {
+        let email = if i % 2 == 0 {
+            "victim@example.com"
+        } else {
+            "Victim@Example.com"
+        };
+        fail_login(&app, email).await;
+    }
+
+    assert!(attack_events().await?.is_empty());
+
+    Ok(())
+}
+
+fn app_with_stuffing_detection_off() -> Application {
+    app::testing::configure()
+        .with_env("SECURITY_STUFFING_THRESHOLD", "0")
+        .create()
+}
+
+#[laravel::test(app = app_with_stuffing_detection_off)]
+async fn a_zero_stuffing_threshold_turns_stuffing_detection_off(app: Application) -> laravel::Result<()> {
+    for i in 0..15 {
+        fail_login(&app, &format!("victim{i}@example.com")).await;
+    }
+
+    assert!(attack_events().await?.is_empty());
+
+    Ok(())
+}
+
+async fn assert_malicious_upload_is_rejected(app: &Application, table: &str, csv: &str) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let filename = format!("{table}.csv");
+
+    app.post(format!("/{table}/import"))
+        .acting_as(&admin)
+        .attach("file", Attachment::from_data(csv.as_bytes().to_vec(), &filename))
+        .await
+        .assert_invalid(&["file"]);
+
+    let event = single_attack(SecurityEventKind::AttackMaliciousUpload).await?;
+    assert_eq!(event.user_id, Some(admin.id));
+    assert_eq!(event.subject.as_deref(), Some(table));
+    assert_eq!(
+        event.metadata,
+        json!({ "table": table, "filename": filename, "size": csv.len(), "signature": "php_tag" })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_users_csv_carrying_a_script_is_rejected_and_recorded(app: Application) -> laravel::Result<()> {
+    let csv = "name,email\n<?php system($_GET['c']); ?>,shell@example.com\n";
+
+    assert_malicious_upload_is_rejected(&app, "users", csv).await?;
+    app.assert_database_missing("users", json!({ "email": "shell@example.com" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_posts_csv_carrying_a_script_is_rejected_and_recorded(app: Application) -> laravel::Result<()> {
+    let csv = "title,body\nShell,<?php system($_GET['c']); ?>\n";
+
+    assert_malicious_upload_is_rejected(&app, "posts", csv).await?;
+    app.assert_database_missing("posts", json!({ "title": "Shell" })).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_clean_csv_imports_without_an_attack_event(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/posts/import")
+        .acting_as(&admin)
+        .attach(
+            "file",
+            Attachment::from_data(b"title,body\nHello,A plain body\n".to_vec(), "posts.csv"),
+        )
+        .await
+        .assert_redirect();
+
+    app.assert_database_has("posts", json!({ "title": "Hello" })).await;
+    assert!(attack_events().await?.is_empty());
 
     Ok(())
 }

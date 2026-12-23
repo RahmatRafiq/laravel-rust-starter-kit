@@ -2,9 +2,13 @@
 // a queue hop before the already-queued recording job.
 
 use laravel::auth::events::{LoginFailed, LoginThrottled, PasswordReset, Registered};
+use laravel::cache;
+use laravel::context;
 use laravel::event::{Event, listener};
+use laravel::prelude::*;
 use serde_json::json;
 
+use crate::config::security::Security;
 use crate::events::access::{PermissionCreated, RoleDeleted, RolePermissionsChanged, SeverityRulesChanged};
 use crate::events::accounts::{
     AccountDeleted, EmailChanged, ImpersonationStarted, ImpersonationStopped, RolesAssigned, UserCreated, UserDeleted,
@@ -13,6 +17,7 @@ use crate::events::accounts::{
 use crate::events::auth::{LoginSucceeded, PasswordChanged, PasswordResetRequested};
 use crate::events::data_transfer::{ExportCompleted, ExportDenied, ExportRequested, ImportCompleted};
 use crate::models::{SecurityEvent, SecurityEventKind, User};
+use crate::support::window_counter;
 
 // Authentication
 
@@ -34,6 +39,43 @@ pub async fn record_login_failed(event: Event<LoginFailed<User>>) {
         .metadata(json!({ "email": &event.login }))
         .dispatch()
         .await;
+
+    if let Err(error) = record_credential_stuffing(&event.login).await {
+        laravel::report(error);
+    }
+}
+
+async fn record_credential_stuffing(email: &str) -> laravel::Result<()> {
+    let Some(network) = context::get_hidden::<String>(SecurityEvent::IP_NETWORK_CONTEXT_KEY) else {
+        return Ok(());
+    };
+    let (threshold, window_minutes) = {
+        let config = laravel::config();
+        let security = config.section::<Security>();
+        (security.stuffing_threshold, security.stuffing_window_minutes.max(1))
+    };
+
+    if threshold == 0 {
+        return Ok(());
+    }
+
+    let marker = format!("security:stuffing:{network}:{}", email.to_lowercase());
+    if !cache::add(&marker, true, window_minutes.minutes()).await? {
+        return Ok(());
+    }
+
+    if window_counter::exceeds_once(&format!("security:stuffing:{network}"), threshold, window_minutes).await? {
+        SecurityEvent::record(SecurityEventKind::AttackCredentialStuffing)
+            .subject(network)
+            .metadata(json!({
+                "distinct_emails": threshold.saturating_add(1),
+                "window_minutes": window_minutes,
+            }))
+            .dispatch()
+            .await;
+    }
+
+    Ok(())
 }
 
 #[listener]
