@@ -112,7 +112,7 @@ export default function SecurityIndex({
                         type="button"
                         aria-haspopup="dialog"
                         title={row.original.event}
-                        className="block max-w-30 cursor-pointer truncate rounded-xs text-left font-mono text-xs text-primary underline decoration-muted-foreground/40 underline-offset-4 outline-none hover:decoration-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:max-w-none"
+                        className="block w-30 cursor-pointer wrap-anywhere rounded-xs text-left font-mono text-xs text-primary underline decoration-muted-foreground/40 underline-offset-4 outline-none hover:decoration-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:w-auto sm:wrap-normal"
                         onClick={() => {
                             setViewingEvent(row.original);
                             setEventOpen(true);
