@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Attack detection, recorded as ten `attack.*` security events: path probes, 404 scans, SQL injection, XSS, path traversal, command and template injection, scanner user agents, credential stuffing, and malicious uploads. It inspects the path, query, `User-Agent`, and `Referer`, never request bodies, and blocks nothing but malicious uploads.
+- CSV imports reject files that look like executables or server scripts.
+- `SECURITY_SCAN_THRESHOLD`, `SECURITY_SCAN_WINDOW_MINUTES`, `SECURITY_STUFFING_THRESHOLD`, and `SECURITY_STUFFING_WINDOW_MINUTES` settings.
+- "Attacks (24h)" card on `/security`, and a demo event per attack kind in the seeder.
 - Typed security event catalog (`SecurityEventKind`); handlers emit domain events that one listener module records.
 - New security events: `auth.registered`, `auth.password_changed`, `auth.password_reset_requested` (from the forgot-password form), `auth.password_reset`, `user.updated` (changed field names only), `user.email_changed`, `user.account_deleted`, `role.deleted`, `permission.created`, and `request.throttled` (`429` responses, also covered by spike alerts).
 - Account notices emailed when the password is changed from Settings and, to the old address, when the email address changes.

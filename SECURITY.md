@@ -8,11 +8,35 @@ This starter kit provides **application-layer audit trails and baseline preventi
 - **Metadata sanitization:** `SecurityEvent::record(...)` and the `RecordSecurityEvent` job recursively strip sensitive keys (`password`, `token`, `secret`, `cookie`, `authorization`, `credential`, `api_key`, `csrf`, `session`, `raw_body`, `body`) and never store raw request bodies or exported/imported row contents.
 - **Request context:** Events recorded during a request store the request ID, method, matched route pattern (not the raw path), and, during impersonation, the impersonator's ID and email. Request payloads and bodies are deliberately not stored, in line with OWASP's advice to keep sensitive data out of logs. The request ID honours a client-supplied `X-Request-Id`, so it is a correlation aid, not proof of origin; it is reliable only when a trusted proxy overwrites the header.
 - **Centralized `403` and `429` capture:** A single `web` middleware (`record_denied_requests`) logs authorization denials from both handler `authorize(...)` calls and `#[validate(authorize(...))]` form hooks, plus throttled requests.
-- **Alerting & retention:** Scheduled tasks detect spikes in failed logins, rate limits, authorization denials, and throttled requests (emailing administrators with per-window deduplication) and prune events older than `SECURITY_RETENTION_DAYS` (default `90`).
+- **Alerting & retention:** Scheduled tasks detect spikes in failed logins, rate limits, authorization denials, throttled requests, and each attack kind (emailing administrators with per-window deduplication) and prune events older than `SECURITY_RETENTION_DAYS` (default `90`).
 - **Account notices:** The owner is emailed when their password is changed from Settings, and at their old address when their email changes.
 - **Dev-only impersonation:** Restricted to `APP_ENV=local` and `APP_ENV=testing`, limited to administrators, forbids targeting yourself or other administrators, and always logs start/stop events.
 - **Tracked CSV exports:** Requires per-table permissions (`users.export`, `posts.export`), enforces `SECURITY_EXPORT_MAX_ROWS`, excludes `password` and `remember_token`, masks user email addresses by default, and prefixes spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) to mitigate CSV injection.
 - **Framework defaults:** Bcrypt password hashing, session CSRF protection, rate-limited login and password reset endpoints, and policy-based RBAC with privilege-escalation guards.
+
+## Attack Detection
+
+**This is detection, not protection.** Attacks are recorded as security events; nothing is blocked except a CSV upload with malicious content. Put a WAF or `fail2ban` in front of the application if you need to block.
+
+| Event | Default severity | Recorded when |
+| --- | --- | --- |
+| `attack.probe` | high | The path targets a known sensitive or foreign file, such as `/.env`, `/wp-admin`, or `*.php` |
+| `attack.scan` | warning | One client network gets more than `SECURITY_SCAN_THRESHOLD` `404`s within `SECURITY_SCAN_WINDOW_MINUTES` |
+| `attack.sqli` | high | A SQL injection signature in the path or query |
+| `attack.xss` | warning | A cross-site scripting signature in the path or query |
+| `attack.path_traversal` | high | A path traversal signature in the path or query |
+| `attack.command_injection` | high | A shell command injection signature in the path or query |
+| `attack.template_injection` | high | A template or JNDI injection signature in the path, query, `User-Agent`, or `Referer` |
+| `attack.scanner` | warning | The `User-Agent` names a known scanning tool, such as `sqlmap` or `nikto` |
+| `attack.credential_stuffing` | high | One client network fails logins for more than `SECURITY_STUFFING_THRESHOLD` distinct emails within `SECURITY_STUFFING_WINDOW_MINUTES` |
+| `attack.malicious_upload` | high | A CSV import file looks like an executable or script; the upload is rejected |
+
+- **Thresholds:** `SECURITY_SCAN_THRESHOLD` (default `20`), `SECURITY_SCAN_WINDOW_MINUTES` (`5`), `SECURITY_STUFFING_THRESHOLD` (`10`), and `SECURITY_STUFFING_WINDOW_MINUTES` (`10`). Scan and stuffing use fixed windows and record once per window; a threshold of `0` disables that detector.
+- **What is inspected:** only the path, query string, `User-Agent`, and `Referer` of every request (including `404`s and static files), plus the first 8 KiB of a CSV import file. **Request bodies and form fields are never inspected.** A request records at most one signature event; its metadata lists every rule that matched.
+- **What is stored:** at most a 200-character excerpt of the single offending value, never the whole query string, cookies, or `Authorization`. Token-like path segments (24 or more letters, digits, `_`, or `-`) are stored as `{redacted}`.
+- **No actor on signature events:** detection runs before the session, so signature events have no user, route pattern, or impersonator. `attack.scan` has no user, and has a route only if the request that crossed the threshold matched one.
+- **Volume:** each attack kind is capped per client network (IPv4 address or IPv6 `/64`) like other noisy events, regardless of subject, and is covered by spike alerts.
+- **Limits:** signature matching has false positives and is easy to evade. Treat an event as a lead to investigate, and its absence as no proof of safety.
 
 ## What Is Not Covered
 
