@@ -54,4 +54,5 @@ export interface SecuritySummary {
     critical_high_24h: number;
     warning_24h: number;
     denied_24h: number;
+    attacks_24h: number;
 }

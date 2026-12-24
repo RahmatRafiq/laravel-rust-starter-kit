@@ -637,6 +637,34 @@ async fn security_events_page_filters_by_severity_and_computes_24h_summary(app: 
 }
 
 #[laravel::test]
+async fn security_events_summary_counts_attacks_in_the_last_24_hours(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let now = laravel::now();
+
+    for (kind, hours_ago) in [
+        (SecurityEventKind::AttackProbe, 1),
+        (SecurityEventKind::AttackSqli, 2),
+        (SecurityEventKind::AuthzDenied, 3),
+        (SecurityEventKind::AttackScan, 48),
+    ] {
+        create!(SecurityEvent::factory() {
+            event: kind.as_str(),
+            created_at: now.minus(hours_ago.hours()).timestamp(),
+        })
+        .await?;
+    }
+
+    app.get("/security")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("summary.attacks_24h", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn admin_can_update_and_reset_severity_rules_with_audit_trail(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
 
@@ -794,6 +822,24 @@ async fn database_seeder_populates_demo_security_events_idempotently(app: Applic
 }
 
 #[laravel::test]
+async fn database_seeder_includes_every_attack_kind(app: Application) -> laravel::Result<()> {
+    app.seed(seeders::database).await;
+
+    for kind in SecurityEventKind::ALL
+        .iter()
+        .filter(|kind| kind.as_str().starts_with("attack."))
+    {
+        assert!(
+            !events_of(*kind).await?.is_empty(),
+            "expected a seeded {} event",
+            kind.as_str()
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::Result<()> {
     app.seed(seeders::database).await;
 
@@ -808,7 +854,25 @@ async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::
         assert_eq!(request_id.len(), 32);
         assert!(request_id.chars().all(|c| c.is_ascii_hexdigit()));
         assert!(context["method"].is_string());
-        assert!(context["route"].as_str().is_some_and(|route| route.starts_with('/')));
+
+        // Signature matches are recorded before routing, and a 404 scan usually hits no route.
+        let unrouted = [
+            SecurityEventKind::AttackProbe,
+            SecurityEventKind::AttackScan,
+            SecurityEventKind::AttackSqli,
+            SecurityEventKind::AttackXss,
+            SecurityEventKind::AttackPathTraversal,
+            SecurityEventKind::AttackCommandInjection,
+            SecurityEventKind::AttackTemplateInjection,
+            SecurityEventKind::AttackScanner,
+        ]
+        .iter()
+        .any(|kind| event.event == kind.as_str());
+        if unrouted {
+            assert!(context.get("route").is_none());
+        } else {
+            assert!(context["route"].as_str().is_some_and(|route| route.starts_with('/')));
+        }
     }
 
     let impersonated: Vec<&SecurityEvent> = events
