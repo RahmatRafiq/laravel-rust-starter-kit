@@ -1,4 +1,11 @@
+use laravel::http::UploadedFile;
 use serde::Serialize;
+use serde_json::json;
+
+use crate::models::{SecurityEvent, SecurityEventKind};
+use crate::support::attack_signatures;
+
+const MAX_FILENAME_CHARS: usize = 255;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CsvTable {
@@ -33,6 +40,28 @@ pub struct ImportReport {
     pub imported_count: usize,
     pub failed_count: usize,
     pub errors: Vec<ImportRowError>,
+}
+
+/// Records an upload carrying executable or script content and returns true, so the import can refuse it.
+pub async fn record_malicious_upload(file: &UploadedFile, bytes: &[u8], table: &str, actor_id: u64) -> bool {
+    let Some(signature) = attack_signatures::inspect_upload(bytes) else {
+        return false;
+    };
+    let filename: String = file.client_name().chars().take(MAX_FILENAME_CHARS).collect();
+
+    SecurityEvent::record(SecurityEventKind::AttackMaliciousUpload)
+        .user_id(Some(actor_id))
+        .subject(table)
+        .metadata(json!({
+            "table": table,
+            "filename": filename,
+            "size": bytes.len(),
+            "signature": signature,
+        }))
+        .dispatch()
+        .await;
+
+    true
 }
 
 pub fn parse_csv(input: &str) -> Result<CsvTable, String> {

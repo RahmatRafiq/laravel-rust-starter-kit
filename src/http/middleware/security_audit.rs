@@ -6,13 +6,16 @@ use laravel::http::{Next, StatusCode, middleware};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::config::security::Security;
 use crate::http::handlers::impersonations;
 use crate::models::{SecurityEvent, SecurityEventKind, User};
+use crate::support::{attack_signatures, window_counter};
 
 const MAX_USER_AGENT_LEN: usize = 512;
+const MAX_SUBJECT_LEN: usize = 255;
 
-#[middleware]
-pub async fn capture_security_context(request: Request, next: Next) -> Response {
+// Global middleware calls this too, because requests matching no route never reach the `web` group.
+fn capture_client_context(request: &Request) {
     context::add_hidden(SecurityEvent::IP_CONTEXT_KEY, request.ip().to_string());
     context::add_hidden(SecurityEvent::IP_NETWORK_CONTEXT_KEY, request.ip_network());
 
@@ -26,6 +29,78 @@ pub async fn capture_security_context(request: Request, next: Next) -> Response 
     }
 
     context::add_hidden(SecurityEvent::METHOD_CONTEXT_KEY, request.method().to_string());
+}
+
+#[middleware]
+pub async fn detect_attacks(request: Request, next: Next) -> Response {
+    capture_client_context(&request);
+    record_signature_match(&request).await;
+
+    let network = request.ip_network();
+    let response = next.run(request).await;
+
+    if response.status() == StatusCode::NOT_FOUND
+        && let Err(error) = record_scan(&network).await
+    {
+        laravel::report(error);
+    }
+
+    response
+}
+
+async fn record_signature_match(request: &Request) {
+    let detection = attack_signatures::inspect(
+        request.path(),
+        request.uri().query(),
+        request.header("user-agent"),
+        request.header("referer"),
+    );
+    let Some(detection) = detection else {
+        return;
+    };
+
+    let subject: String = attack_signatures::redact_path(request.path())
+        .chars()
+        .take(MAX_SUBJECT_LEN)
+        .collect();
+    let matches: Vec<&str> = detection.matches.iter().map(|kind| kind.as_str()).collect();
+
+    SecurityEvent::record(detection.kind)
+        .subject(subject)
+        .metadata(json!({
+            "rule": detection.kind.as_str(),
+            "matches": matches,
+            "location": detection.location.as_str(),
+            "excerpt": detection.excerpt,
+        }))
+        .dispatch()
+        .await;
+}
+
+async fn record_scan(network: &str) -> laravel::Result<()> {
+    let (threshold, window_minutes) = {
+        let config = laravel::config();
+        let security = config.section::<Security>();
+        (security.scan_threshold, security.scan_window_minutes.max(1))
+    };
+
+    if window_counter::exceeds_once(&format!("security:404:{network}"), threshold, window_minutes).await? {
+        SecurityEvent::record(SecurityEventKind::AttackScan)
+            .subject(network)
+            .metadata(json!({
+                "not_found_count": threshold.saturating_add(1),
+                "window_minutes": window_minutes,
+            }))
+            .dispatch()
+            .await;
+    }
+
+    Ok(())
+}
+
+#[middleware]
+pub async fn capture_security_context(request: Request, next: Next) -> Response {
+    capture_client_context(&request);
 
     if let Some(route) = request.current_route() {
         context::add_hidden(SecurityEvent::ROUTE_CONTEXT_KEY, route.uri().to_owned());

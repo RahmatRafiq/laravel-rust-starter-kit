@@ -9,7 +9,7 @@ use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::queue::Queueable;
 use laravel::testing::prelude::*;
-use laravel::{mail, queue};
+use laravel::{context, mail, queue};
 
 #[laravel::test]
 async fn guests_and_regular_users_cannot_view_security_events(app: Application) -> laravel::Result<()> {
@@ -637,6 +637,34 @@ async fn security_events_page_filters_by_severity_and_computes_24h_summary(app: 
 }
 
 #[laravel::test]
+async fn security_events_summary_counts_attacks_in_the_last_24_hours(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let now = laravel::now();
+
+    for (kind, hours_ago) in [
+        (SecurityEventKind::AttackProbe, 1),
+        (SecurityEventKind::AttackSqli, 2),
+        (SecurityEventKind::AuthzDenied, 3),
+        (SecurityEventKind::AttackScan, 48),
+    ] {
+        create!(SecurityEvent::factory() {
+            event: kind.as_str(),
+            created_at: now.minus(hours_ago.hours()).timestamp(),
+        })
+        .await?;
+    }
+
+    app.get("/security")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("summary.attacks_24h", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn admin_can_update_and_reset_severity_rules_with_audit_trail(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
 
@@ -794,6 +822,24 @@ async fn database_seeder_populates_demo_security_events_idempotently(app: Applic
 }
 
 #[laravel::test]
+async fn database_seeder_includes_every_attack_kind(app: Application) -> laravel::Result<()> {
+    app.seed(seeders::database).await;
+
+    for kind in SecurityEventKind::ALL
+        .iter()
+        .filter(|kind| kind.as_str().starts_with("attack."))
+    {
+        assert!(
+            !events_of(*kind).await?.is_empty(),
+            "expected a seeded {} event",
+            kind.as_str()
+        );
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::Result<()> {
     app.seed(seeders::database).await;
 
@@ -808,7 +854,26 @@ async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::
         assert_eq!(request_id.len(), 32);
         assert!(request_id.chars().all(|c| c.is_ascii_hexdigit()));
         assert!(context["method"].is_string());
-        assert!(context["route"].as_str().is_some_and(|route| route.starts_with('/')));
+
+        // Signature matches are recorded before routing.
+        let unrouted = [
+            SecurityEventKind::AttackProbe,
+            SecurityEventKind::AttackSqli,
+            SecurityEventKind::AttackXss,
+            SecurityEventKind::AttackPathTraversal,
+            SecurityEventKind::AttackCommandInjection,
+            SecurityEventKind::AttackTemplateInjection,
+            SecurityEventKind::AttackScanner,
+        ]
+        .iter()
+        .any(|kind| event.event == kind.as_str());
+        if event.event == SecurityEventKind::AttackScan.as_str() {
+            assert_eq!(context["route"], "/{fallback}");
+        } else if unrouted {
+            assert!(context.get("route").is_none());
+        } else {
+            assert!(context["route"].as_str().is_some_and(|route| route.starts_with('/')));
+        }
     }
 
     let impersonated: Vec<&SecurityEvent> = events
@@ -875,8 +940,21 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         (SecurityEventKind::RoleDeleted, "role.deleted"),
         (SecurityEventKind::PermissionCreated, "permission.created"),
         (SecurityEventKind::RequestThrottled, "request.throttled"),
+        (SecurityEventKind::AttackProbe, "attack.probe"),
+        (SecurityEventKind::AttackScan, "attack.scan"),
+        (SecurityEventKind::AttackSqli, "attack.sqli"),
+        (SecurityEventKind::AttackXss, "attack.xss"),
+        (SecurityEventKind::AttackPathTraversal, "attack.path_traversal"),
+        (SecurityEventKind::AttackCommandInjection, "attack.command_injection"),
+        (SecurityEventKind::AttackTemplateInjection, "attack.template_injection"),
+        (SecurityEventKind::AttackScanner, "attack.scanner"),
+        (
+            SecurityEventKind::AttackCredentialStuffing,
+            "attack.credential_stuffing",
+        ),
+        (SecurityEventKind::AttackMaliciousUpload, "attack.malicious_upload"),
     ];
-    assert_eq!(SecurityEventKind::ALL.len(), 25);
+    assert_eq!(SecurityEventKind::ALL.len(), 35);
     assert_eq!(names.len(), SecurityEventKind::ALL.len());
     for (kind, name) in names {
         assert_eq!(kind.as_str(), name);
@@ -885,6 +963,7 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
 
     for &kind in SecurityEventKind::ALL {
         assert_eq!(SecurityEventKind::parse(kind.as_str()), Some(kind));
+        assert_eq!(kind.is_attack(), kind.as_str().starts_with("attack."), "{kind:?}");
         assert_eq!(
             kind.spike_monitored(),
             [
@@ -893,7 +972,14 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
                 SecurityEventKind::AuthzDenied,
                 SecurityEventKind::RequestThrottled,
             ]
-            .contains(&kind),
+            .contains(&kind)
+                || (kind.is_attack()
+                    && ![
+                        SecurityEventKind::AttackProbe,
+                        SecurityEventKind::AttackScan,
+                        SecurityEventKind::AttackScanner,
+                    ]
+                    .contains(&kind)),
             "spike monitoring for {kind:?}"
         );
         assert_eq!(
@@ -903,7 +989,8 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
                 SecurityEventKind::AuthzDenied,
                 SecurityEventKind::RequestThrottled,
             ]
-            .contains(&kind),
+            .contains(&kind)
+                || kind.is_attack(),
             "flood cap for {kind:?}"
         );
     }
@@ -929,6 +1016,16 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
         (SecurityEventKind::RoleDeleted, Severity::High),
         (SecurityEventKind::PermissionCreated, Severity::Warning),
         (SecurityEventKind::RequestThrottled, Severity::Warning),
+        (SecurityEventKind::AttackProbe, Severity::High),
+        (SecurityEventKind::AttackScan, Severity::Warning),
+        (SecurityEventKind::AttackSqli, Severity::High),
+        (SecurityEventKind::AttackXss, Severity::Warning),
+        (SecurityEventKind::AttackPathTraversal, Severity::High),
+        (SecurityEventKind::AttackCommandInjection, Severity::High),
+        (SecurityEventKind::AttackTemplateInjection, Severity::High),
+        (SecurityEventKind::AttackScanner, Severity::Warning),
+        (SecurityEventKind::AttackCredentialStuffing, Severity::High),
+        (SecurityEventKind::AttackMaliciousUpload, Severity::High),
     ] {
         assert_eq!(kind.default_severity(), severity, "default severity for {kind:?}");
     }
@@ -1042,6 +1139,59 @@ async fn capped_events_stop_at_the_spike_threshold_per_window_but_still_alert(ap
     app.travel(16.minutes());
     app.get("/security").acting_as(&user).await.assert_forbidden();
     assert_eq!(denials().count().await?, 6);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_low_spike_threshold)]
+async fn one_stuffing_or_upload_attack_alerts_but_background_noise_never_does(
+    _app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+
+    for kind in [
+        SecurityEventKind::AttackProbe,
+        SecurityEventKind::AttackScan,
+        SecurityEventKind::AttackScanner,
+    ] {
+        for _ in 0..3 {
+            SecurityEvent::record(kind).dispatch().await;
+        }
+    }
+    SecurityEvent::record(SecurityEventKind::AttackSqli).dispatch().await;
+    assert_eq!(app::console::detect_security_spikes().await?, 0);
+
+    SecurityEvent::record(SecurityEventKind::AttackCredentialStuffing)
+        .dispatch()
+        .await;
+    assert_eq!(app::console::detect_security_spikes().await?, 1);
+    SecurityEvent::record(SecurityEventKind::AttackMaliciousUpload)
+        .dispatch()
+        .await;
+    assert_eq!(app::console::detect_security_spikes().await?, 1);
+    mail.assert_queued_to::<SecuritySpikeAlert>(&admin.email);
+    mail.assert_queued_times::<SecuritySpikeAlert>(2);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_low_spike_threshold)]
+async fn attack_kinds_are_capped_per_network_regardless_of_subject(_app: Application) -> laravel::Result<()> {
+    let probes = || SecurityEvent::query().filter(SecurityEvent::event.eq(SecurityEventKind::AttackProbe.as_str()));
+
+    for (network, expected) in [("203.0.113.9", 3), ("198.51.100.7", 6)] {
+        context::add_hidden(SecurityEvent::IP_NETWORK_CONTEXT_KEY, network);
+
+        for i in 0..30 {
+            SecurityEvent::record(SecurityEventKind::AttackProbe)
+                .subject(format!("/p{i}"))
+                .dispatch()
+                .await;
+        }
+
+        assert_eq!(probes().count().await?, expected);
+    }
 
     Ok(())
 }

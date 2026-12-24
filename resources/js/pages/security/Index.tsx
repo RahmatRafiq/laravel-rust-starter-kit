@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { RefreshCw, ShieldAlert, SlidersHorizontal, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 
 import { SecurityEventSheet } from '@/components/SecurityEventSheet';
@@ -189,7 +189,9 @@ export default function SecurityIndex({
                 enableSorting: false,
                 cell: ({ row }) =>
                     row.original.subject ? (
-                        <span className="font-mono text-xs text-foreground">{row.original.subject}</span>
+                        <span className="block w-max max-w-64 wrap-anywhere font-mono text-xs text-foreground">
+                            {row.original.subject}
+                        </span>
                     ) : (
                         <span className="text-xs text-muted-foreground">—</span>
                     ),
@@ -221,7 +223,7 @@ export default function SecurityIndex({
                         <h1 className="text-2xl font-semibold tracking-tight">Security</h1>
                         <p className="mt-1 text-sm text-muted-foreground">
                             Audit log of authentication, authorization denials, role and user changes, impersonation,
-                            and tracked exports/imports.
+                            tracked exports/imports, and detected attacks.
                         </p>
                     </div>
 
@@ -246,7 +248,7 @@ export default function SecurityIndex({
 
                 <Separator />
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                     <Card className="gap-2 py-4">
                         <CardHeader className="px-4">
                             <CardDescription>Events (24h)</CardDescription>
@@ -273,6 +275,15 @@ export default function SecurityIndex({
                         <CardHeader className="px-4">
                             <CardDescription>Denied &amp; Rate-Limited (24h)</CardDescription>
                             <CardTitle className="text-2xl tabular-nums">{summary.denied_24h}</CardTitle>
+                        </CardHeader>
+                    </Card>
+                    <Card className="gap-2 py-4">
+                        <CardHeader className="px-4">
+                            <CardDescription className="flex items-center gap-1.5">
+                                <ShieldAlert aria-hidden="true" className="size-4 shrink-0" />
+                                Attacks (24h)
+                            </CardDescription>
+                            <CardTitle className="text-2xl tabular-nums">{summary.attacks_24h}</CardTitle>
                         </CardHeader>
                     </Card>
                 </div>

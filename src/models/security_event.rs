@@ -109,6 +109,16 @@ pub enum SecurityEventKind {
     RoleDeleted,
     PermissionCreated,
     RequestThrottled,
+    AttackProbe,
+    AttackScan,
+    AttackSqli,
+    AttackXss,
+    AttackPathTraversal,
+    AttackCommandInjection,
+    AttackTemplateInjection,
+    AttackScanner,
+    AttackCredentialStuffing,
+    AttackMaliciousUpload,
 }
 
 impl SecurityEventKind {
@@ -138,6 +148,16 @@ impl SecurityEventKind {
         Self::RoleDeleted,
         Self::PermissionCreated,
         Self::RequestThrottled,
+        Self::AttackProbe,
+        Self::AttackScan,
+        Self::AttackSqli,
+        Self::AttackXss,
+        Self::AttackPathTraversal,
+        Self::AttackCommandInjection,
+        Self::AttackTemplateInjection,
+        Self::AttackScanner,
+        Self::AttackCredentialStuffing,
+        Self::AttackMaliciousUpload,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -167,6 +187,16 @@ impl SecurityEventKind {
             Self::RoleDeleted => "role.deleted",
             Self::PermissionCreated => "permission.created",
             Self::RequestThrottled => "request.throttled",
+            Self::AttackProbe => "attack.probe",
+            Self::AttackScan => "attack.scan",
+            Self::AttackSqli => "attack.sqli",
+            Self::AttackXss => "attack.xss",
+            Self::AttackPathTraversal => "attack.path_traversal",
+            Self::AttackCommandInjection => "attack.command_injection",
+            Self::AttackTemplateInjection => "attack.template_injection",
+            Self::AttackScanner => "attack.scanner",
+            Self::AttackCredentialStuffing => "attack.credential_stuffing",
+            Self::AttackMaliciousUpload => "attack.malicious_upload",
         }
     }
 
@@ -181,7 +211,14 @@ impl SecurityEventKind {
             | Self::AuthRateLimited
             | Self::ExportDenied
             | Self::SecuritySeverityChanged
-            | Self::RoleDeleted => Severity::High,
+            | Self::RoleDeleted
+            | Self::AttackProbe
+            | Self::AttackSqli
+            | Self::AttackPathTraversal
+            | Self::AttackCommandInjection
+            | Self::AttackTemplateInjection
+            | Self::AttackCredentialStuffing
+            | Self::AttackMaliciousUpload => Severity::High,
             Self::AuthLoginFailed
             | Self::AuthPasswordReset
             | Self::RoleAssigned
@@ -191,7 +228,10 @@ impl SecurityEventKind {
             | Self::UserEmailChanged
             | Self::UserAccountDeleted
             | Self::PermissionCreated
-            | Self::RequestThrottled => Severity::Warning,
+            | Self::RequestThrottled
+            | Self::AttackScan
+            | Self::AttackXss
+            | Self::AttackScanner => Severity::Warning,
             Self::AuthLoginSucceeded
             | Self::AuthRegistered
             | Self::AuthPasswordResetRequested
@@ -204,10 +244,32 @@ impl SecurityEventKind {
         }
     }
 
+    /// How many events within the window raise an alert, given the configured spike threshold.
+    pub fn spike_threshold(self, configured: u64) -> u64 {
+        match self {
+            Self::AttackCredentialStuffing | Self::AttackMaliciousUpload => 1,
+            _ => configured,
+        }
+    }
+
     pub fn spike_monitored(self) -> bool {
         match self {
-            Self::AuthLoginFailed | Self::AuthRateLimited | Self::AuthzDenied | Self::RequestThrottled => true,
-            Self::AuthLoginSucceeded
+            Self::AuthLoginFailed
+            | Self::AuthRateLimited
+            | Self::AuthzDenied
+            | Self::RequestThrottled
+            | Self::AttackSqli
+            | Self::AttackXss
+            | Self::AttackPathTraversal
+            | Self::AttackCommandInjection
+            | Self::AttackTemplateInjection
+            | Self::AttackCredentialStuffing
+            | Self::AttackMaliciousUpload => true,
+            // Probes and scanners are constant internet background noise, left to the dashboard.
+            Self::AttackProbe
+            | Self::AttackScan
+            | Self::AttackScanner
+            | Self::AuthLoginSucceeded
             | Self::AuthRegistered
             | Self::AuthPasswordResetRequested
             | Self::AuthPasswordReset
@@ -231,9 +293,37 @@ impl SecurityEventKind {
         }
     }
 
+    pub fn is_attack(self) -> bool {
+        matches!(
+            self,
+            Self::AttackProbe
+                | Self::AttackScan
+                | Self::AttackSqli
+                | Self::AttackXss
+                | Self::AttackPathTraversal
+                | Self::AttackCommandInjection
+                | Self::AttackTemplateInjection
+                | Self::AttackScanner
+                | Self::AttackCredentialStuffing
+                | Self::AttackMaliciousUpload
+        )
+    }
+
     pub fn capped(self) -> bool {
         match self {
-            Self::AuthRateLimited | Self::AuthzDenied | Self::RequestThrottled => true,
+            Self::AuthRateLimited
+            | Self::AuthzDenied
+            | Self::RequestThrottled
+            | Self::AttackProbe
+            | Self::AttackScan
+            | Self::AttackSqli
+            | Self::AttackXss
+            | Self::AttackPathTraversal
+            | Self::AttackCommandInjection
+            | Self::AttackTemplateInjection
+            | Self::AttackScanner
+            | Self::AttackCredentialStuffing
+            | Self::AttackMaliciousUpload => true,
             Self::AuthLoginSucceeded
             | Self::AuthLoginFailed
             | Self::AuthRegistered
@@ -417,7 +507,7 @@ impl SecurityEventRecorder {
         }
     }
 
-    // Capping at the spike threshold bounds repeats per client network and subject while the spike alert still trips.
+    // Capping at the spike threshold bounds repeats per client network (and subject, outside attacks) while the spike alert still trips.
     async fn over_cap(&self) -> bool {
         let network = context::get_hidden::<String>(SecurityEvent::IP_NETWORK_CONTEXT_KEY);
         let (threshold, window_minutes) = {
@@ -425,11 +515,17 @@ impl SecurityEventRecorder {
             let security = config.section::<Security>();
             (security.spike_threshold, security.spike_window_minutes)
         };
+        // An attacker picks the subject, so keying attacks on it would let each new path or payload dodge the cap.
+        let subject = if self.kind.is_attack() {
+            None
+        } else {
+            self.subject.as_deref()
+        };
         let key = format!(
             "security:cap:{}:{}:{}",
             self.kind.as_str(),
             network.as_deref().unwrap_or("-"),
-            self.subject.as_deref().unwrap_or("-")
+            subject.unwrap_or("-")
         );
         let limit = Limit::per(threshold.max(1) as u32, window_minutes.max(1).minutes());
 
