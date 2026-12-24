@@ -53,6 +53,7 @@ pub async fn detect_security_spikes() -> laravel::Result<u64> {
             .count()
             .await?;
 
+        let threshold = kind.spike_threshold(threshold);
         if count < threshold {
             continue;
         }

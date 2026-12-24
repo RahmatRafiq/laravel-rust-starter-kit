@@ -62,6 +62,7 @@ struct SecuritySummary {
     critical_high_24h: u64,
     warning_24h: u64,
     denied_24h: u64,
+    attacks_24h: u64,
 }
 
 #[derive(Serialize)]
@@ -87,6 +88,11 @@ async fn load_summary() -> laravel::Result<SecuritySummary> {
         .filter(SecurityEvent::severity.eq(Severity::Warning.as_str()))
         .count()
         .await?;
+    let attacks_24h = recent
+        .clone()
+        .filter(SecurityEvent::event.starts_with("attack."))
+        .count()
+        .await?;
     let denied_24h = recent
         .filter(SecurityEvent::event.is_in([
             SecurityEventKind::AuthzDenied.as_str(),
@@ -102,6 +108,7 @@ async fn load_summary() -> laravel::Result<SecuritySummary> {
         critical_high_24h,
         warning_24h,
         denied_24h,
+        attacks_24h,
     })
 }
 
