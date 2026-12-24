@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
-- Attack detection, recorded as ten `attack.*` security events: path probes, 404 scans, SQL injection, XSS, path traversal, command and template injection, scanner user agents, credential stuffing, and malicious uploads. It inspects the path, query, `User-Agent`, and `Referer`, never request bodies, and blocks nothing but malicious uploads.
+- Attack detection, recorded as ten `attack.*` security events: path probes, 404 scans, SQL injection, XSS, path traversal, command and template injection, scanner user agents, credential stuffing, and malicious uploads (Windows or ELF executables, and files starting with `<?php`, `<?=`, `<%`, or `#!`). Stuffing and upload events alert on the first occurrence; probes, scans, and scanners do not alert. It inspects the path, query, `User-Agent`, and `Referer`, never request bodies, and blocks nothing but malicious uploads.
 - CSV imports reject files that look like executables or server scripts.
 - `SECURITY_SCAN_THRESHOLD`, `SECURITY_SCAN_WINDOW_MINUTES`, `SECURITY_STUFFING_THRESHOLD`, and `SECURITY_STUFFING_WINDOW_MINUTES` settings.
 - "Attacks (24h)" card on `/security`, and a demo event per attack kind in the seeder.

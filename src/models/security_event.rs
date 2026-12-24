@@ -244,23 +244,32 @@ impl SecurityEventKind {
         }
     }
 
+    /// How many events within the window raise an alert, given the configured spike threshold.
+    pub fn spike_threshold(self, configured: u64) -> u64 {
+        match self {
+            Self::AttackCredentialStuffing | Self::AttackMaliciousUpload => 1,
+            _ => configured,
+        }
+    }
+
     pub fn spike_monitored(self) -> bool {
         match self {
             Self::AuthLoginFailed
             | Self::AuthRateLimited
             | Self::AuthzDenied
             | Self::RequestThrottled
-            | Self::AttackProbe
-            | Self::AttackScan
             | Self::AttackSqli
             | Self::AttackXss
             | Self::AttackPathTraversal
             | Self::AttackCommandInjection
             | Self::AttackTemplateInjection
-            | Self::AttackScanner
             | Self::AttackCredentialStuffing
             | Self::AttackMaliciousUpload => true,
-            Self::AuthLoginSucceeded
+            // Probes and scanners are constant internet background noise, left to the dashboard.
+            Self::AttackProbe
+            | Self::AttackScan
+            | Self::AttackScanner
+            | Self::AuthLoginSucceeded
             | Self::AuthRegistered
             | Self::AuthPasswordResetRequested
             | Self::AuthPasswordReset

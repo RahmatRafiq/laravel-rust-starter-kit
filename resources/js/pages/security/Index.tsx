@@ -189,7 +189,9 @@ export default function SecurityIndex({
                 enableSorting: false,
                 cell: ({ row }) =>
                     row.original.subject ? (
-                        <span className="font-mono text-xs text-foreground">{row.original.subject}</span>
+                        <span className="block w-max max-w-64 wrap-anywhere font-mono text-xs text-foreground">
+                            {row.original.subject}
+                        </span>
                     ) : (
                         <span className="text-xs text-muted-foreground">—</span>
                     ),

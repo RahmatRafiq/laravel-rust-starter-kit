@@ -7,6 +7,7 @@ use laravel::context;
 use laravel::event::{Event, listener};
 use laravel::prelude::*;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::config::security::Security;
 use crate::events::access::{PermissionCreated, RoleDeleted, RolePermissionsChanged, SeverityRulesChanged};
@@ -59,7 +60,12 @@ async fn record_credential_stuffing(email: &str) -> laravel::Result<()> {
         return Ok(());
     }
 
-    let marker = format!("security:stuffing:{network}:{}", email.to_lowercase());
+    // Hashed so a long address cannot overflow the database cache store's key column.
+    let digest: String = Sha256::digest(email.to_lowercase())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let marker = format!("security:stuffing:{network}:{digest}");
     if !cache::add(&marker, true, window_minutes.minutes()).await? {
         return Ok(());
     }

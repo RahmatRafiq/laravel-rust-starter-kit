@@ -133,17 +133,40 @@ async fn benign_traffic_is_not_detected(_app: Application) -> laravel::Result<()
 
 #[laravel::test]
 async fn uploads_with_code_or_executables_are_detected(_app: Application) -> laravel::Result<()> {
-    assert_eq!(inspect_upload(b"<?php system($_GET['c']); ?>"), Some("php_tag"));
-    assert_eq!(inspect_upload(b"#!/bin/sh\nrm -rf /\n"), Some("shebang"));
-    assert_eq!(inspect_upload(b"MZ\x90\x00\x03"), Some("windows_executable"));
-    assert_eq!(inspect_upload(b"\x7fELF\x02\x01"), Some("elf_binary"));
+    for (file, name) in [
+        (&b"<?php system($_GET['c']); ?>"[..], "php_tag"),
+        (b"\xef\xbb\xbf\r\n\n  <?PHP echo 1;", "php_tag"),
+        (b"<?= $x ?>", "php_short_echo_tag"),
+        (b"<%@ page language=\"java\" %>", "server_page_directive"),
+        (b"\n<% eval request(\"c\") %>", "server_page_directive"),
+        (b"#!/bin/sh\nrm -rf /\n", "shebang"),
+        (b"#! /usr/bin/env python\n", "shebang"),
+        (b"MZ\x90\x00\x03", "windows_executable"),
+        (b"\x7fELF\x02\x01", "elf_binary"),
+    ] {
+        assert_eq!(inspect_upload(file), Some(name), "{file:?}");
+    }
 
-    assert_eq!(inspect_upload(b"name,email\nAda,ada@example.com\n"), None);
-    assert_eq!(inspect_upload(b"name,role\nAda,system administrator\n"), None);
-    assert_eq!(inspect_upload(b""), None);
-    assert_eq!(inspect_upload(b"name\n<SCRIPT>alert(1)</SCRIPT>\n"), None);
+    Ok(())
+}
 
-    let mut late = vec![b'a'; 8 * 1024];
+#[laravel::test]
+async fn upload_text_that_only_mentions_code_is_not_detected(_app: Application) -> laravel::Result<()> {
+    for file in [
+        "",
+        "name,email\nAda,ada@example.com\n",
+        "MZ Corp,mz@example.com\n",
+        "name\n<SCRIPT>alert(1)</SCRIPT>\n",
+        "title,body\nBatch,\"system(\"\"pause\"\")\"\n",
+        "title,body\nJs,\"eval(\"\"x\"\")\"\n",
+        "title,body\nPhp,<?php echo 1; ?>\n",
+        "title,body\nAsp,<%@ page %>\n",
+        "title,body\nShell,#!/bin/sh\n",
+    ] {
+        assert_eq!(inspect_upload(file.as_bytes()), None, "{file}");
+    }
+
+    let mut late = vec![b' '; 8 * 1024];
     late.extend_from_slice(b"<?php");
     assert_eq!(inspect_upload(&late), None);
 
@@ -174,35 +197,50 @@ async fn probe_prefixes_only_match_at_a_boundary(_app: Application) -> laravel::
 }
 
 #[laravel::test]
-async fn upload_markers_ignore_lookalike_text(_app: Application) -> laravel::Result<()> {
-    assert_eq!(inspect_upload(b"MZ Corp,mz@example.com\n"), None);
-    assert_eq!(inspect_upload(b"MZ\0\0"), Some("windows_executable"));
-
-    for benign in ["filesystem(x)", "medieval(x)", "my_shell_exec(x)"] {
-        assert_eq!(inspect_upload(benign.as_bytes()), None, "{benign}");
+async fn probes_are_found_below_the_root(_app: Application) -> laravel::Result<()> {
+    for path in ["/api/.env", "/laravel/.env.production", "/app/.git/config"] {
+        assert_eq!(
+            kind_of(path, None, None),
+            Some((Kind::AttackProbe, Location::Path)),
+            "{path}"
+        );
     }
 
-    for (payload, name) in [
-        ("system($x)", "system_call"),
-        ("@eval ($x)", "eval_call"),
-        ("x;passthru($x)", "passthru_call"),
-        ("=shell_exec($x)", "shell_exec_call"),
-        ("BASE64_DECODE($x)", "base64_decode_call"),
+    for path in [
+        "/settings/environment",
+        "/posts/git-tips",
+        "/docs/.github",
+        "/a/.environment",
     ] {
-        assert_eq!(inspect_upload(payload.as_bytes()), Some(name), "{payload}");
+        assert_eq!(kind_of(path, None, None), None, "{path}");
     }
 
     Ok(())
 }
 
 #[laravel::test]
-async fn upload_function_markers_require_call_syntax(_app: Application) -> laravel::Result<()> {
-    assert_eq!(inspect_upload(b"Login system (admin)"), None);
-    assert_eq!(inspect_upload(b"filesystem(x)"), None);
+async fn sleep_and_benchmark_need_a_numeric_argument(_app: Application) -> laravel::Result<()> {
+    for query in [
+        "id=1;sleep(5)",
+        "id=1 AND SLEEP(5)",
+        "id=pg_sleep(5)",
+        "id=benchmark(1000000,md5(1))",
+    ] {
+        assert_eq!(
+            kind_of("/posts", Some(query), None),
+            Some((Kind::AttackSqli, Location::Query)),
+            "{query}"
+        );
+    }
 
-    assert_eq!(inspect_upload(b"system('id')"), Some("system_call"));
-    assert_eq!(inspect_upload(b"eval($_POST['x'])"), Some("eval_call"));
-    assert_eq!(inspect_upload(br#"base64_decode("aGk=")"#), Some("base64_decode_call"));
+    for query in [
+        "search=deep sleep (live)",
+        "search=asleep (remix)",
+        "search=asleep(2)",
+        "search=benchmark (notes)",
+    ] {
+        assert_eq!(kind_of("/posts", Some(query), None), None, "{query}");
+    }
 
     Ok(())
 }

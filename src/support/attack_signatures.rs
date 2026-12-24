@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use percent_encoding::percent_decode_str;
-use regex::{RegexSet, bytes};
+use regex::RegexSet;
 
 use crate::models::SecurityEventKind;
 
@@ -81,7 +81,8 @@ static SQLI: LazyLock<RegexSet> = LazyLock::new(|| {
         r"\bunion (?:all )?select\b",
         r#"['"]\s*(?:or|and)(?:\s*['"][^'"=]{0,20}['"]\s*=\s*['"]|\s+\d+\s*=\s*\d+)"#,
         r"\bor 1=1\b",
-        r"(?:sleep|pg_sleep|benchmark)\s*\(",
+        r"\b(?:pg_)?sleep\s*\(\s*\d",
+        r"\bbenchmark\s*\(\s*\d",
         r"waitfor delay",
         r"information_schema",
         r";\s*(?:drop|delete|insert|update|truncate) ",
@@ -115,25 +116,13 @@ static XSS: LazyLock<RegexSet> = LazyLock::new(|| {
     ])
 });
 
-// ASCII mode, so a word boundary still works beside bytes that are not UTF-8.
-static UPLOAD_MARKERS: LazyLock<Vec<(bytes::Regex, &str)>> = LazyLock::new(|| {
-    [
-        (r"<\?php", "php_tag"),
-        (r"<\?=", "php_short_echo_tag"),
-        (r"<%@", "server_page_directive"),
-        (r#"\beval\s*\(\s*["'$]"#, "eval_call"),
-        (r#"\bbase64_decode\s*\(\s*["'$]"#, "base64_decode_call"),
-        (r#"\bsystem\s*\(\s*["'$]"#, "system_call"),
-        (r#"\bpassthru\s*\(\s*["'$]"#, "passthru_call"),
-        (r#"\bshell_exec\s*\(\s*["'$]"#, "shell_exec_call"),
-    ]
-    .into_iter()
-    .map(|(pattern, name)| {
-        let marker = bytes::Regex::new(&format!("(?-u){pattern}")).expect("upload marker patterns are valid");
-        (marker, name)
-    })
-    .collect()
-});
+// Text markers count only where a file starts, so a CSV cell may quote code.
+const UPLOAD_PREFIXES: &[(&[u8], &str)] = &[
+    (b"<?php", "php_tag"),
+    (b"<?=", "php_short_echo_tag"),
+    (b"<%", "server_page_directive"),
+    (b"#!", "shebang"),
+];
 
 fn patterns(patterns: &[&str]) -> RegexSet {
     RegexSet::new(patterns).expect("attack signature patterns are valid")
@@ -302,13 +291,11 @@ pub fn inspect_upload(bytes: &[u8]) -> Option<&'static str> {
         return Some("elf_binary");
     }
 
-    if bytes.starts_with(b"#!/") {
-        return Some("shebang");
-    }
+    let text = head.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&head).trim_ascii_start();
 
-    UPLOAD_MARKERS
+    UPLOAD_PREFIXES
         .iter()
-        .find(|(marker, _)| marker.is_match(&head))
+        .find(|(prefix, _)| text.starts_with(prefix))
         .map(|(_, name)| *name)
 }
 
@@ -343,8 +330,14 @@ fn normalize(location: Location, value: &str) -> String {
 fn is_probe(path: &str) -> bool {
     let file = path.rsplit('/').next().unwrap_or_default();
 
-    PROBE_PREFIXES.iter().any(|prefix| {
-        path.strip_prefix(prefix)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '.']))
-    }) || PROBE_EXTENSIONS.iter().any(|extension| file.ends_with(extension))
+    let exposed = path
+        .split('/')
+        .any(|segment| segment == ".env" || segment.starts_with(".env.") || segment == ".git");
+
+    exposed
+        || PROBE_PREFIXES.iter().any(|prefix| {
+            path.strip_prefix(prefix)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '.']))
+        })
+        || PROBE_EXTENSIONS.iter().any(|extension| file.ends_with(extension))
 }

@@ -855,10 +855,9 @@ async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::
         assert!(request_id.chars().all(|c| c.is_ascii_hexdigit()));
         assert!(context["method"].is_string());
 
-        // Signature matches are recorded before routing, and a 404 scan usually hits no route.
+        // Signature matches are recorded before routing.
         let unrouted = [
             SecurityEventKind::AttackProbe,
-            SecurityEventKind::AttackScan,
             SecurityEventKind::AttackSqli,
             SecurityEventKind::AttackXss,
             SecurityEventKind::AttackPathTraversal,
@@ -868,7 +867,9 @@ async fn seeded_demo_events_carry_request_context(app: Application) -> laravel::
         ]
         .iter()
         .any(|kind| event.event == kind.as_str());
-        if unrouted {
+        if event.event == SecurityEventKind::AttackScan.as_str() {
+            assert_eq!(context["route"], "/{fallback}");
+        } else if unrouted {
             assert!(context.get("route").is_none());
         } else {
             assert!(context["route"].as_str().is_some_and(|route| route.starts_with('/')));
@@ -972,7 +973,13 @@ async fn security_event_kinds_round_trip_and_keep_their_stored_names(_app: Appli
                 SecurityEventKind::RequestThrottled,
             ]
             .contains(&kind)
-                || kind.is_attack(),
+                || (kind.is_attack()
+                    && ![
+                        SecurityEventKind::AttackProbe,
+                        SecurityEventKind::AttackScan,
+                        SecurityEventKind::AttackScanner,
+                    ]
+                    .contains(&kind)),
             "spike monitoring for {kind:?}"
         );
         assert_eq!(
@@ -1132,6 +1139,39 @@ async fn capped_events_stop_at_the_spike_threshold_per_window_but_still_alert(ap
     app.travel(16.minutes());
     app.get("/security").acting_as(&user).await.assert_forbidden();
     assert_eq!(denials().count().await?, 6);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_low_spike_threshold)]
+async fn one_stuffing_or_upload_attack_alerts_but_background_noise_never_does(
+    _app: Application,
+) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let admin = User::factory().admin().create().await?;
+
+    for kind in [
+        SecurityEventKind::AttackProbe,
+        SecurityEventKind::AttackScan,
+        SecurityEventKind::AttackScanner,
+    ] {
+        for _ in 0..3 {
+            SecurityEvent::record(kind).dispatch().await;
+        }
+    }
+    SecurityEvent::record(SecurityEventKind::AttackSqli).dispatch().await;
+    assert_eq!(app::console::detect_security_spikes().await?, 0);
+
+    SecurityEvent::record(SecurityEventKind::AttackCredentialStuffing)
+        .dispatch()
+        .await;
+    assert_eq!(app::console::detect_security_spikes().await?, 1);
+    SecurityEvent::record(SecurityEventKind::AttackMaliciousUpload)
+        .dispatch()
+        .await;
+    assert_eq!(app::console::detect_security_spikes().await?, 1);
+    mail.assert_queued_to::<SecuritySpikeAlert>(&admin.email);
+    mail.assert_queued_times::<SecuritySpikeAlert>(2);
 
     Ok(())
 }

@@ -23,7 +23,7 @@ This document gives contributors a quick map of how the Laravel for Rust Starter
 | `src/mail/` | Mailables (`SecuritySpikeAlert`, `PasswordChangedNotice`, `EmailChangedNotice`) paired with templates in `resources/views/mail/` |
 | `src/console/` | Console commands and `#[schedule::tasks]` definitions (`detect_security_spikes`, `prune_security_events`, `prune_trashed_posts`) |
 | `src/config/` | Typed config sections (`database.rs`, `cors.rs`, `security.rs`, `services.rs`) |
-| `src/support/` | Zero-dependency shared utilities (`csv.rs`: RFC 4180 parser, formula-safe writer, email masking, import report types, malicious upload check; `attack_signatures.rs`; `window_counter.rs`) |
+| `src/support/` | Shared utilities (`csv.rs`: RFC 4180 parser, formula-safe writer, email masking, import report types, and the malicious upload check, which records an event; `attack_signatures.rs`: the signature engine, built on `regex` and `percent-encoding`; `window_counter.rs`) |
 | `database/migrations/` | Forward-only Rust migrations using `laravel::db::Transaction` |
 | `database/seeders/` | Idempotent seeders for permissions, roles, demo users, and sample posts |
 | `resources/js/` | Inertia pages, layouts (`AppLayout`, `AuthLayout`), reusable UI (`DataTable`, `Combobox`, `DatePicker`, `CsvImportSheet`, `ImpersonationBanner`), and shared TS types |
@@ -60,12 +60,12 @@ HTTP Request
 - `SecurityEventKind` (`src/models/security_event.rs`) is the catalog: it defines each event name, its default severity, and whether it is spike monitored or capped. Severity overrides are cached and invalidated when changed.
 - Recording never fails the request; errors are reported.
 - `auth.rate_limited`, `authz.denied`, and `request.throttled` are capped per client network (IPv4 address or IPv6 `/64`) and subject: a burst of `SECURITY_SPIKE_THRESHOLD`, then about that many per `SECURITY_SPIKE_WINDOW_MINUTES`. This limits repeats from one client network and subject (not a global limit; `auth.login_failed` is not capped) while still letting the spike alert trip.
-- Attack detection: `detect_attacks` matches `support/attack_signatures.rs` against the path, query, `User-Agent`, and `Referer` (never bodies). Signature events have no user, route pattern, or impersonator. `attack.scan` has no user, and has a route only if the request that crossed the threshold matched one. Credential stuffing is counted in the failed-login listener, and both CSV importers check file bytes before parsing and reject a match. Attack kinds are capped per kind and client network, ignoring the subject. Nothing else is blocked; see [`SECURITY.md`](SECURITY.md#attack-detection) for the kinds and thresholds.
+- Attack detection: `detect_attacks` matches `support/attack_signatures.rs` against the path, query, `User-Agent`, and `Referer` (never bodies). Signature events have no user, route pattern, or impersonator. `attack.scan` has no user; its route is the route that served the `404` which crossed the threshold, usually `/{fallback}`. Credential stuffing is counted in the failed-login listener, and both CSV importers check file bytes before parsing and reject a match. Attack kinds are capped per kind and client network, ignoring the subject. Nothing else is blocked; see [`SECURITY.md`](SECURITY.md#attack-detection) for the kinds and thresholds.
 - Logins are limited to 5 per minute per email and client network (IPv4 address or IPv6 `/64`); a locked-out attempt returns a validation error on the email field.
 - `PasswordChanged` and `EmailChanged` are also heard by `account_notifications.rs`, which queues a notice to the owner (to the old address for an email change).
 
 Scheduled tasks in `src/console/mod.rs`:
-- `detect_security_spikes` (every 5 minutes): counts each spike-monitored kind (`auth.login_failed`, `auth.rate_limited`, `authz.denied`, `request.throttled`, and every `attack.*` kind) over `SECURITY_SPIKE_WINDOW_MINUTES`. When a count reaches `SECURITY_SPIKE_THRESHOLD`, it deduplicates with `cache::add` per window and queues `SecuritySpikeAlert` to all admins.
+- `detect_security_spikes` (every 5 minutes): counts each spike-monitored kind (`auth.login_failed`, `auth.rate_limited`, `authz.denied`, `request.throttled`, and every `attack.*` kind except `attack.probe`, `attack.scan`, and `attack.scanner`) over `SECURITY_SPIKE_WINDOW_MINUTES`. When a count reaches `SECURITY_SPIKE_THRESHOLD` (1 for `attack.credential_stuffing` and `attack.malicious_upload`), it deduplicates with `cache::add` per window and queues `SecuritySpikeAlert` to all admins.
 - `prune_security_events` (daily): deletes rows older than `SECURITY_RETENTION_DAYS` (default `90`) in batches of 1,000.
 
 ### 2. Dev-Only Impersonation

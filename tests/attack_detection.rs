@@ -150,6 +150,10 @@ async fn a_burst_of_missing_paths_is_one_scan_and_capped_probes_per_network(app:
         .expect("attack.scan event recorded");
     assert_eq!(scan.subject.as_deref(), Some("203.0.113.9"));
     assert_eq!(scan.metadata, json!({ "not_found_count": 6, "window_minutes": 5 }));
+    assert_eq!(
+        scan.context.expect("request context stored")["route"],
+        json!("/{fallback}")
+    );
 
     Ok(())
 }
@@ -198,6 +202,25 @@ async fn a_zero_scan_threshold_turns_scan_detection_off(app: Application) -> lar
     }
 
     assert!(attack_events().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn filtering_the_security_table_records_no_attack_events(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.get(format!(
+        "/security?search=&sort=created_at&direction=desc&page=2&per_page=25&severity=high\
+         &event=attack.sqli&user={}&from=2026-01-01&to=2026-12-31",
+        admin.id
+    ))
+    .acting_as(&admin)
+    .await
+    .assert_ok();
+
+    let events = attack_events().await?;
+    assert!(events.is_empty(), "{events:?}");
 
     Ok(())
 }
@@ -279,6 +302,27 @@ async fn repeated_failures_for_one_email_are_not_credential_stuffing(app: Applic
     Ok(())
 }
 
+fn app_with_database_cache() -> Application {
+    app::testing::configure()
+        .with_envs([("SECURITY_STUFFING_THRESHOLD", "3"), ("CACHE_STORE", "database")])
+        .create()
+}
+
+#[laravel::test(app = app_with_database_cache)]
+async fn an_email_longer_than_a_cache_key_still_counts_toward_stuffing(app: Application) -> laravel::Result<()> {
+    let domain = format!("{}.{}.{}.com", "b".repeat(60), "c".repeat(60), "d".repeat(59));
+    let long = format!("{}@{domain}", "a".repeat(64));
+    assert_eq!(long.len(), 250);
+
+    for email in ["one@example.com", "two@example.com", "three@example.com", &long] {
+        fail_login(&app, email).await;
+    }
+
+    single_attack(SecurityEventKind::AttackCredentialStuffing).await?;
+
+    Ok(())
+}
+
 fn app_with_stuffing_detection_off() -> Application {
     app::testing::configure()
         .with_env("SECURITY_STUFFING_THRESHOLD", "0")
@@ -319,7 +363,7 @@ async fn assert_malicious_upload_is_rejected(app: &Application, table: &str, csv
 
 #[laravel::test]
 async fn a_users_csv_carrying_a_script_is_rejected_and_recorded(app: Application) -> laravel::Result<()> {
-    let csv = "name,email\n<?php system($_GET['c']); ?>,shell@example.com\n";
+    let csv = "<?php system($_GET['c']); ?>\nname,email\nShell,shell@example.com\n";
 
     assert_malicious_upload_is_rejected(&app, "users", csv).await?;
     app.assert_database_missing("users", json!({ "email": "shell@example.com" }))
@@ -330,7 +374,7 @@ async fn a_users_csv_carrying_a_script_is_rejected_and_recorded(app: Application
 
 #[laravel::test]
 async fn a_posts_csv_carrying_a_script_is_rejected_and_recorded(app: Application) -> laravel::Result<()> {
-    let csv = "title,body\nShell,<?php system($_GET['c']); ?>\n";
+    let csv = "<?php system($_GET['c']); ?>\ntitle,body\nShell,A plain body\n";
 
     assert_malicious_upload_is_rejected(&app, "posts", csv).await?;
     app.assert_database_missing("posts", json!({ "title": "Shell" })).await;
@@ -352,6 +396,25 @@ async fn a_clean_csv_imports_without_an_attack_event(app: Application) -> larave
         .assert_redirect();
 
     app.assert_database_has("posts", json!({ "title": "Hello" })).await;
+    assert!(attack_events().await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn post_bodies_that_quote_code_import_normally(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let csv = "title,body\nBatch,\"system(\"\"pause\"\")\"\nJs,\"eval(\"\"x\"\")\"\nPhp,<?php echo 1; ?>\n";
+
+    app.post("/posts/import")
+        .acting_as(&admin)
+        .attach("file", Attachment::from_data(csv.as_bytes().to_vec(), "posts.csv"))
+        .await
+        .assert_redirect();
+
+    for title in ["Batch", "Js", "Php"] {
+        app.assert_database_has("posts", json!({ "title": title })).await;
+    }
     assert!(attack_events().await?.is_empty());
 
     Ok(())

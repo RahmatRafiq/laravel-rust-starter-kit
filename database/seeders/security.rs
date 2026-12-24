@@ -58,7 +58,7 @@ fn http<'a>(method: &'static str, route: &'static str) -> Option<Request<'a>> {
     })
 }
 
-/// For events recorded without a matched route: signature matches and 404 scans.
+/// For signature matches, which are recorded before routing.
 fn unrouted<'a>(method: &'static str) -> Option<Request<'a>> {
     Some(Request {
         method,
@@ -336,7 +336,7 @@ fn attack_samples(admin: &User) -> Vec<Sample<'_>> {
             user_agent: CURL,
             hours_ago: 2,
             metadata: json!({ "not_found_count": 21, "window_minutes": 5 }),
-            request: unrouted("GET"),
+            request: http("GET", "/{fallback}"),
         },
         signature(
             SecurityEventKind::AttackSqli,
